@@ -37,13 +37,13 @@ export function evaluateLayer(
     return { verdict: 'unknown', evidence };
   }
 
-  let missingCount = 0;
+  let hasMissing = false;
   let failed = false;
 
   for (const rule of rules) {
     const actual = row[rule.metric];
     if (actual === undefined) {
-      missingCount += 1;
+      hasMissing = true;
       evidence.push({
         metric: rule.metric,
         actual: null,
@@ -65,11 +65,12 @@ export function evaluateLayer(
     });
   }
 
-  if (missingCount === rules.length) {
-    return { verdict: 'unknown', evidence };
-  }
+  // Any compare-false → fail; else any missing → unknown; else pass
   if (failed) {
     return { verdict: 'fail', evidence };
+  }
+  if (hasMissing) {
+    return { verdict: 'unknown', evidence };
   }
   return { verdict: 'pass', evidence };
 }

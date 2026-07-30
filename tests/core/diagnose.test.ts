@@ -46,3 +46,26 @@ test('效率 pass 但质量指标全缺 → 观察且理由含质量不足', () 
   expect(r.action).toBe('watch');
   expect(r.reason).toMatch(/质量/);
 });
+
+test('质量部分缺失（roi_d7 达标、retain_d1 缺）+ 效率 pass → 观察且理由含质量', () => {
+  const r = diagnoseRow(
+    { creative: 'F', cpi: 10, ctr: 0.03, cvr: 0.08, roi_d7: 0.3 },
+    baseTemplate,
+  );
+  expect(r.action).toBe('watch');
+  expect(r.quality).toBe('unknown');
+  expect(r.reason).toMatch(/质量/);
+});
+
+test('效率 fail + 质量全缺 → 停投', () => {
+  const r = diagnoseRow({ creative: 'G', cpi: 80, ctr: 0.01, cvr: 0.02 }, baseTemplate);
+  expect(r.action).toBe('pause');
+  expect(r.efficiency).toBe('fail');
+  expect(r.quality).toBe('unknown');
+});
+
+test('效率指标全缺 → 无法诊断', () => {
+  const r = diagnoseRow({ creative: 'H', roi_d7: 0.3, retain_d1: 0.4 }, baseTemplate);
+  expect(r.action).toBe('undetermined');
+  expect(r.efficiency).toBe('unknown');
+});
