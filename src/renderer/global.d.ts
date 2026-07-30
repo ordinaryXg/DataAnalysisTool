@@ -19,6 +19,7 @@ declare global {
   interface Window {
     api: {
       importFile(): Promise<ImportFileResult | null>;
+      importFileBuffer(filename: string, data: ArrayBuffer): Promise<ImportFileResult>;
       diagnose(rows: SnapshotRow[], templateId: string): Promise<DiagnosisResult[]>;
       listTemplates(): Promise<StrategyTemplate[]>;
       getActiveTemplateId(): Promise<string>;

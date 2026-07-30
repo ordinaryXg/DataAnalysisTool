@@ -16,6 +16,8 @@ export type ImportFileResult = ImportFileSuccess | ImportFileNeedMapping;
 
 const api = {
   importFile: (): Promise<ImportFileResult | null> => ipcRenderer.invoke('import-file'),
+  importFileBuffer: (filename: string, data: ArrayBuffer): Promise<ImportFileResult> =>
+    ipcRenderer.invoke('import-file-buffer', { filename, data }),
   diagnose: (rows: SnapshotRow[], templateId: string): Promise<DiagnosisResult[]> =>
     ipcRenderer.invoke('diagnose', rows, templateId),
   listTemplates: (): Promise<StrategyTemplate[]> => ipcRenderer.invoke('list-templates'),

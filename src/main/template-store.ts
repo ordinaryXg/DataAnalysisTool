@@ -1,13 +1,17 @@
 import { app } from 'electron';
 import fs from 'fs';
 import path from 'path';
-import { getDefaultTemplate } from '../core/default-template';
+import { getBuiltinTemplates, getDefaultTemplate } from '../core/default-template';
 import type { StrategyTemplate } from '../shared/types';
 
 export type TemplateStoreData = {
   templates: StrategyTemplate[];
   activeId: string;
 };
+
+function cloneTemplate(t: StrategyTemplate): StrategyTemplate {
+  return { ...t, rules: t.rules.map((r) => ({ ...r })) };
+}
 
 export class TemplateStore {
   private readonly filePath: string;
@@ -20,43 +24,50 @@ export class TemplateStore {
 
   ensureDefaults(): void {
     if (!fs.existsSync(this.filePath)) {
-      const builtin = getDefaultTemplate();
+      const builtins = getBuiltinTemplates();
       this.data = {
-        templates: [builtin],
-        activeId: builtin.id,
+        templates: builtins.map(cloneTemplate),
+        activeId: builtins[0].id,
       };
       this.persist();
       return;
     }
 
     this.load();
-
-    const builtin = getDefaultTemplate();
-    const hasBuiltin = this.data.templates.some((t) => t.id === builtin.id);
-    if (!hasBuiltin) {
-      this.data.templates.unshift(builtin);
-    }
+    this.syncBuiltinsFromCode();
     if (!this.data.activeId || !this.data.templates.some((t) => t.id === this.data.activeId)) {
-      this.data.activeId = builtin.id;
+      this.data.activeId = getDefaultTemplate().id;
     }
     this.persist();
   }
 
+  /** 用代码中的内置定义补齐/刷新 builtin（不覆盖用户自建模板） */
+  private syncBuiltinsFromCode(): void {
+    const builtins = getBuiltinTemplates();
+    for (const builtin of builtins) {
+      const idx = this.data.templates.findIndex((t) => t.id === builtin.id);
+      if (idx < 0) {
+        this.data.templates.push(cloneTemplate(builtin));
+      } else if (this.data.templates[idx].builtin) {
+        this.data.templates[idx] = cloneTemplate(builtin);
+      }
+    }
+  }
+
   list(): StrategyTemplate[] {
-    return this.data.templates.map((t) => ({ ...t, rules: t.rules.map((r) => ({ ...r })) }));
+    return this.data.templates.map(cloneTemplate);
   }
 
   get(id: string): StrategyTemplate | undefined {
     const found = this.data.templates.find((t) => t.id === id);
     if (!found) return undefined;
-    return { ...found, rules: found.rules.map((r) => ({ ...r })) };
+    return cloneTemplate(found);
   }
 
   save(template: StrategyTemplate): void {
     const idx = this.data.templates.findIndex((t) => t.id === template.id);
     if (idx >= 0) {
       const existing = this.data.templates[idx];
-      // 内置模板可改阈值，但保留 builtin；另存为应使用新 id
       this.data.templates[idx] = existing.builtin
         ? { ...template, builtin: true }
         : { ...template, builtin: template.builtin ?? false };
@@ -74,8 +85,7 @@ export class TemplateStore {
     }
     this.data.templates = this.data.templates.filter((t) => t.id !== id);
     if (this.data.activeId === id) {
-      const builtin = getDefaultTemplate();
-      this.data.activeId = builtin.id;
+      this.data.activeId = getDefaultTemplate().id;
     }
     this.persist();
   }

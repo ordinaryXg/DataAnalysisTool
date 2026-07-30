@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo } from 'react';
-import { Alert, Button, Select, Space, Table, Typography } from 'antd';
+import { Alert, Button, Segmented, Select, Space, Table, Typography } from 'antd';
 import type { ColumnsType, TableProps } from 'antd/es/table';
 import { ACTION_LABELS } from '../../shared/schema';
 import type { ActionCode, DiagnosisResult, MetricEvidence } from '../../shared/types';
 import { ActionTag } from '../components/ActionTag';
+import { ImportDropZone } from '../components/ImportDropZone';
+import { ResultKanban } from '../components/ResultKanban';
+import { resizableTableComponents, useResizableColumns } from '../components/useResizableColumns';
 import { useAnalysisStore, type ActionFilter } from '../store/analysis-store';
 
 const { Title, Text } = Typography;
@@ -26,13 +29,13 @@ function formatPassed(passed: boolean | null): string {
   return passed ? '达标' : '未达标';
 }
 
-const columns: ColumnsType<DiagnosisResult> = [
+const baseColumns: ColumnsType<DiagnosisResult> = [
   {
     title: '素材',
     dataIndex: ['row', 'creative'],
     key: 'creative',
     ellipsis: true,
-    width: 200,
+    width: 220,
     render: (v: string | undefined) => v ?? '—',
   },
   {
@@ -46,7 +49,7 @@ const columns: ColumnsType<DiagnosisResult> = [
     title: '渠道',
     dataIndex: ['row', 'channel'],
     key: 'channel',
-    width: 120,
+    width: 140,
     render: (v: string | undefined) => v ?? '—',
   },
   {
@@ -70,6 +73,7 @@ const columns: ColumnsType<DiagnosisResult> = [
     dataIndex: 'reason',
     key: 'reason',
     ellipsis: true,
+    width: 320,
   },
 ];
 
@@ -120,12 +124,17 @@ export const WorkbenchPage: React.FC = () => {
   const loading = useAnalysisStore((s) => s.loading);
   const error = useAnalysisStore((s) => s.error);
   const actionFilter = useAnalysisStore((s) => s.actionFilter);
+  const viewMode = useAnalysisStore((s) => s.viewMode);
   const loadTemplates = useAnalysisStore((s) => s.loadTemplates);
   const setActiveTemplate = useAnalysisStore((s) => s.setActiveTemplate);
   const importAndAnalyze = useAnalysisStore((s) => s.importAndAnalyze);
+  const importDroppedFile = useAnalysisStore((s) => s.importDroppedFile);
   const reAnalyze = useAnalysisStore((s) => s.reAnalyze);
   const exportResults = useAnalysisStore((s) => s.export);
   const setActionFilter = useAnalysisStore((s) => s.setActionFilter);
+  const setViewMode = useAnalysisStore((s) => s.setViewMode);
+
+  const columns = useResizableColumns(baseColumns);
 
   useEffect(() => {
     void loadTemplates();
@@ -137,11 +146,14 @@ export const WorkbenchPage: React.FC = () => {
   }, [results, actionFilter]);
 
   return (
-    <div style={{ padding: 24, minHeight: '100%', background: '#f5f5f5' }}>
+    <div style={{ padding: 24, minHeight: '100%' }}>
       <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-        <Title level={3} style={{ margin: 0 }}>
-          素材投放诊断 · 分析工作台
-        </Title>
+        <div>
+          <Title level={3} style={{ margin: 0 }}>
+            分析工作台
+          </Title>
+          <Text type="secondary">导入汇总快照，按策略模板输出素材汰换建议</Text>
+        </div>
 
         {error ? (
           <Alert
@@ -153,18 +165,21 @@ export const WorkbenchPage: React.FC = () => {
           />
         ) : null}
 
+        <ImportDropZone
+          disabled={loading}
+          onBrowse={() => void importAndAnalyze()}
+          onDropFile={(file) => void importDroppedFile(file)}
+        />
+
         <Space wrap>
           <Select
-            style={{ minWidth: 220 }}
+            style={{ minWidth: 240 }}
             placeholder="选择策略模板"
             value={activeTemplateId || undefined}
             options={templates.map((t) => ({ value: t.id, label: t.name }))}
             onChange={(id) => void setActiveTemplate(id)}
             disabled={loading}
           />
-          <Button type="primary" loading={loading} onClick={() => void importAndAnalyze()}>
-            导入并分析
-          </Button>
           <Button loading={loading} disabled={results.length === 0} onClick={() => void reAnalyze()}>
             重新分析
           </Button>
@@ -177,28 +192,41 @@ export const WorkbenchPage: React.FC = () => {
             options={ACTION_FILTER_OPTIONS}
             onChange={setActionFilter}
           />
+          <Segmented
+            value={viewMode}
+            onChange={(v) => setViewMode(v as 'list' | 'board')}
+            options={[
+              { label: '列表模式', value: 'list' },
+              { label: '看板模式', value: 'board' },
+            ]}
+          />
         </Space>
 
-        <Table<DiagnosisResult>
-          rowKey={(r) => {
-            const idx = results.indexOf(r);
-            const d = r.row;
-            return [
-              idx >= 0 ? String(idx) : 'x',
-              d.project ?? '',
-              d.channel ?? '',
-              d.platform ?? '',
-              d.creative ?? '',
-            ].join('\u001f');
-          }}
-          loading={loading}
-          columns={columns}
-          dataSource={filtered}
-          expandable={expandedRowRender}
-          pagination={{ pageSize: 50, showSizeChanger: true, showTotal: (n) => `共 ${n} 条` }}
-          scroll={{ x: 900 }}
-          locale={{ emptyText: '请导入含「广告素材」列的 Excel/CSV 开始分析' }}
-        />
+        {viewMode === 'list' ? (
+          <Table<DiagnosisResult>
+            rowKey={(r) => {
+              const idx = results.indexOf(r);
+              const d = r.row;
+              return [
+                idx >= 0 ? String(idx) : 'x',
+                d.project ?? '',
+                d.channel ?? '',
+                d.platform ?? '',
+                d.creative ?? '',
+              ].join('\u001f');
+            }}
+            loading={loading}
+            columns={columns}
+            dataSource={filtered}
+            components={resizableTableComponents}
+            expandable={expandedRowRender}
+            pagination={{ pageSize: 50, showSizeChanger: true, showTotal: (n) => `共 ${n} 条` }}
+            scroll={{ x: 1100 }}
+            locale={{ emptyText: '请导入含「广告素材」列的 Excel/CSV 开始分析' }}
+          />
+        ) : (
+          <ResultKanban results={filtered} />
+        )}
       </Space>
     </div>
   );

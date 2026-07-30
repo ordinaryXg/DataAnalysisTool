@@ -192,6 +192,7 @@ export const TemplatesPage: React.FC = () => {
         <Title level={3} style={{ margin: 0 }}>
           策略模板
         </Title>
+        <Text type="secondary">内置含通用手游、SLG、二合三消/休闲；内置请另存为后调整</Text>
 
         <Space wrap>
           <Select
