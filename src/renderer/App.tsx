@@ -1,10 +1,16 @@
 import React from 'react';
+import { ConfigProvider } from 'antd';
+import zhCN from 'antd/locale/zh_CN';
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { WorkbenchPage } from './pages/WorkbenchPage';
 
-export const App: React.FC = () => {
-  return (
-    <main style={{ padding: 24, fontFamily: 'system-ui, sans-serif' }}>
-      <h1>素材投放诊断</h1>
-      <p>应用脚手架已就绪。</p>
-    </main>
-  );
-};
+export const App: React.FC = () => (
+  <ConfigProvider locale={zhCN}>
+    <HashRouter>
+      <Routes>
+        <Route path="/" element={<WorkbenchPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </HashRouter>
+  </ConfigProvider>
+);
