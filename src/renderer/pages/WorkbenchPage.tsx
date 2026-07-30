@@ -178,7 +178,7 @@ export const WorkbenchPage: React.FC = () => {
   const setActionFilter = useAnalysisStore((s) => s.setActionFilter);
   const setViewMode = useAnalysisStore((s) => s.setViewMode);
 
-  const columns = useResizableColumns(baseColumns);
+  const { columns, scrollX } = useResizableColumns(baseColumns);
 
   useEffect(() => {
     void loadTemplates();
@@ -189,7 +189,7 @@ export const WorkbenchPage: React.FC = () => {
     return results.filter((r) => r.action === actionFilter);
   }, [results, actionFilter]);
 
-  const tableScrollY = 'calc(100vh - 360px)';
+  const tableScrollY = 'calc(100vh - 380px)';
 
   return (
     <div style={{ padding: 24, minHeight: '100%' }}>
@@ -249,27 +249,29 @@ export const WorkbenchPage: React.FC = () => {
         </Space>
 
         {viewMode === 'list' ? (
-          <Table<DiagnosisResult>
-            rowKey={(r) => {
-              const idx = results.indexOf(r);
-              const d = r.row;
-              return [
-                idx >= 0 ? String(idx) : 'x',
-                d.project ?? '',
-                d.channel ?? '',
-                d.platform ?? '',
-                d.creative ?? '',
-              ].join('\u001f');
-            }}
-            loading={loading}
-            columns={columns}
-            dataSource={filtered}
-            components={resizableTableComponents}
-            expandable={expandedRowRender}
-            pagination={{ pageSize: 50, showSizeChanger: true, showTotal: (n) => `共 ${n} 条` }}
-            scroll={{ x: 1200, y: tableScrollY }}
-            locale={{ emptyText: '请导入含「广告素材」列的 Excel/CSV 开始分析' }}
-          />
+          <div className="workbench-table-wrap">
+            <Table<DiagnosisResult>
+              rowKey={(r) => {
+                const idx = results.indexOf(r);
+                const d = r.row;
+                return [
+                  idx >= 0 ? String(idx) : 'x',
+                  d.project ?? '',
+                  d.channel ?? '',
+                  d.platform ?? '',
+                  d.creative ?? '',
+                ].join('\u001f');
+              }}
+              loading={loading}
+              columns={columns}
+              dataSource={filtered}
+              components={resizableTableComponents}
+              expandable={expandedRowRender}
+              pagination={{ pageSize: 50, showSizeChanger: true, showTotal: (n) => `共 ${n} 条` }}
+              scroll={{ x: scrollX, y: tableScrollY }}
+              locale={{ emptyText: '请导入含「广告素材」列的 Excel/CSV 开始分析' }}
+            />
+          </div>
         ) : (
           <ResultKanban results={filtered} />
         )}

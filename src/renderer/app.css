@@ -105,3 +105,30 @@
   margin-inline: 8px;
   width: calc(100% - 16px);
 }
+
+/* 固定视口高度时保证横/纵滚动都在表格体内，横向滚动条贴容器底 */
+.workbench-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.workbench-table-wrap .ant-table-wrapper,
+.workbench-table-wrap .ant-spin-nested-loading,
+.workbench-table-wrap .ant-spin-container,
+.workbench-table-wrap .ant-table,
+.workbench-table-wrap .ant-table-container {
+  width: 100%;
+  max-width: 100%;
+}
+
+.workbench-table-wrap .ant-table-body {
+  overflow: auto !important;
+}
+
+.workbench-table-wrap .ant-table-header {
+  overflow: hidden !important;
+}

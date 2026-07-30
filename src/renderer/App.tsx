@@ -56,7 +56,7 @@ export const App: React.FC = () => (
           >
             <Text type="secondary">发行素材投放结果 · 固定策略诊断</Text>
           </Header>
-          <Content style={{ background: '#f5f5f5' }}>
+          <Content style={{ background: '#f5f5f5', minWidth: 0, overflow: 'auto' }}>
             <Routes>
               <Route path="/" element={<WorkbenchPage />} />
               <Route path="/templates" element={<TemplatesPage />} />
