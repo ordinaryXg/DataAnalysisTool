@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
-import { Button, Select, Space, Table, Typography } from 'antd';
+import { Alert, Button, Select, Space, Table, Typography } from 'antd';
 import type { ColumnsType, TableProps } from 'antd/es/table';
 import { ACTION_LABELS } from '../../shared/schema';
 import type { ActionCode, DiagnosisResult, MetricEvidence } from '../../shared/types';
@@ -118,6 +118,7 @@ export const WorkbenchPage: React.FC = () => {
   const activeTemplateId = useAnalysisStore((s) => s.activeTemplateId);
   const results = useAnalysisStore((s) => s.results);
   const loading = useAnalysisStore((s) => s.loading);
+  const error = useAnalysisStore((s) => s.error);
   const actionFilter = useAnalysisStore((s) => s.actionFilter);
   const loadTemplates = useAnalysisStore((s) => s.loadTemplates);
   const setActiveTemplate = useAnalysisStore((s) => s.setActiveTemplate);
@@ -136,11 +137,21 @@ export const WorkbenchPage: React.FC = () => {
   }, [results, actionFilter]);
 
   return (
-    <div style={{ padding: 24, minHeight: '100vh', background: '#f5f5f5' }}>
+    <div style={{ padding: 24, minHeight: '100%', background: '#f5f5f5' }}>
       <Space direction="vertical" size="middle" style={{ width: '100%' }}>
         <Title level={3} style={{ margin: 0 }}>
           素材投放诊断 · 分析工作台
         </Title>
+
+        {error ? (
+          <Alert
+            type="error"
+            showIcon
+            message={error}
+            closable
+            onClose={() => useAnalysisStore.setState({ error: null })}
+          />
+        ) : null}
 
         <Space wrap>
           <Select
@@ -169,7 +180,17 @@ export const WorkbenchPage: React.FC = () => {
         </Space>
 
         <Table<DiagnosisResult>
-          rowKey={(_, index) => String(index)}
+          rowKey={(r) => {
+            const idx = results.indexOf(r);
+            const d = r.row;
+            return [
+              idx >= 0 ? String(idx) : 'x',
+              d.project ?? '',
+              d.channel ?? '',
+              d.platform ?? '',
+              d.creative ?? '',
+            ].join('\u001f');
+          }}
           loading={loading}
           columns={columns}
           dataSource={filtered}
