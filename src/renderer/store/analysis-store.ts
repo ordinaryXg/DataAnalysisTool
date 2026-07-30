@@ -44,8 +44,15 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
   },
 
   setActiveTemplate: async (id: string) => {
+    const { activeTemplateId, rows } = get();
+    if (id === activeTemplateId) {
+      return;
+    }
     await window.api.setActiveTemplateId(id);
     set({ activeTemplateId: id });
+    if (rows.length > 0) {
+      await get().reAnalyze();
+    }
   },
 
   importAndAnalyze: async () => {
