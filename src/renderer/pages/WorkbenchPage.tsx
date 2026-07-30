@@ -1,8 +1,14 @@
 import React, { useEffect, useMemo } from 'react';
-import { Alert, Button, Segmented, Select, Space, Table, Typography } from 'antd';
+import { Alert, Button, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType, TableProps } from 'antd/es/table';
+import { CONFIDENCE_LABELS } from '../../core/confidence';
 import { ACTION_LABELS } from '../../shared/schema';
-import type { ActionCode, DiagnosisResult, MetricEvidence } from '../../shared/types';
+import type {
+  ActionCode,
+  ConfidenceLevel,
+  DiagnosisResult,
+  MetricEvidence,
+} from '../../shared/types';
 import { ActionTag } from '../components/ActionTag';
 import { ImportDropZone } from '../components/ImportDropZone';
 import { ResultKanban } from '../components/ResultKanban';
@@ -24,9 +30,31 @@ function formatActual(ev: MetricEvidence): string {
   return String(ev.actual);
 }
 
-function formatPassed(passed: boolean | null): string {
-  if (passed == null) return '未知';
-  return passed ? '达标' : '未达标';
+function VerdictTag({ passed }: { passed: boolean | null }) {
+  if (passed === true) return <Tag color="success">达标</Tag>;
+  if (passed === false) return <Tag color="error">未达标</Tag>;
+  return <Tag color="warning">缺失</Tag>;
+}
+
+function ConfidenceTag({ level, score }: { level: ConfidenceLevel; score: number }) {
+  const color = level === 'high' ? 'success' : level === 'medium' ? 'warning' : 'error';
+  return (
+    <Tag color={color}>
+      {CONFIDENCE_LABELS[level]} {score}
+    </Tag>
+  );
+}
+
+function FunnelTag({ label, code }: { label: string; code: string }) {
+  const color =
+    code === 'funnel_ok'
+      ? 'success'
+      : code === 'funnel_unknown'
+        ? 'default'
+        : code === 'bait_mismatch'
+          ? 'orange'
+          : 'error';
+  return <Tag color={color}>{label}</Tag>;
 }
 
 const baseColumns: ColumnsType<DiagnosisResult> = [
@@ -35,37 +63,53 @@ const baseColumns: ColumnsType<DiagnosisResult> = [
     dataIndex: ['row', 'creative'],
     key: 'creative',
     ellipsis: true,
-    width: 220,
+    width: 200,
     render: (v: string | undefined) => v ?? '—',
   },
   {
     title: '项目',
     dataIndex: ['row', 'project'],
     key: 'project',
-    width: 120,
+    width: 110,
     render: (v: string | undefined) => v ?? '—',
   },
   {
     title: '渠道',
     dataIndex: ['row', 'channel'],
     key: 'channel',
-    width: 140,
+    width: 120,
     render: (v: string | undefined) => v ?? '—',
   },
   {
     title: '平台',
     dataIndex: ['row', 'platform'],
     key: 'platform',
-    width: 100,
+    width: 90,
     render: (v: string | undefined) => v ?? '—',
   },
   {
     title: '动作',
     dataIndex: 'action',
     key: 'action',
-    width: 110,
+    width: 100,
     render: (action: ActionCode, record) => (
       <ActionTag action={action} label={record.actionLabel} />
+    ),
+  },
+  {
+    title: '置信度',
+    key: 'confidence',
+    width: 100,
+    render: (_: unknown, r) => (
+      <ConfidenceTag level={r.confidenceLevel} score={r.confidence} />
+    ),
+  },
+  {
+    title: '漏斗',
+    key: 'funnel',
+    width: 110,
+    render: (_: unknown, r) => (
+      <FunnelTag label={r.funnelInsightLabel} code={r.funnelInsight} />
     ),
   },
   {
@@ -73,7 +117,7 @@ const baseColumns: ColumnsType<DiagnosisResult> = [
     dataIndex: 'reason',
     key: 'reason',
     ellipsis: true,
-    width: 320,
+    width: 280,
   },
 ];
 
@@ -96,8 +140,8 @@ const evidenceColumns: ColumnsType<MetricEvidence> = [
     title: '判定',
     dataIndex: 'passed',
     key: 'passed',
-    width: 80,
-    render: (passed: boolean | null) => formatPassed(passed),
+    width: 100,
+    render: (passed: boolean | null) => <VerdictTag passed={passed} />,
   },
 ];
 
@@ -144,6 +188,8 @@ export const WorkbenchPage: React.FC = () => {
     if (actionFilter === 'all') return results;
     return results.filter((r) => r.action === actionFilter);
   }, [results, actionFilter]);
+
+  const tableScrollY = 'calc(100vh - 360px)';
 
   return (
     <div style={{ padding: 24, minHeight: '100%' }}>
@@ -221,7 +267,7 @@ export const WorkbenchPage: React.FC = () => {
             components={resizableTableComponents}
             expandable={expandedRowRender}
             pagination={{ pageSize: 50, showSizeChanger: true, showTotal: (n) => `共 ${n} 条` }}
-            scroll={{ x: 1100 }}
+            scroll={{ x: 1200, y: tableScrollY }}
             locale={{ emptyText: '请导入含「广告素材」列的 Excel/CSV 开始分析' }}
           />
         ) : (

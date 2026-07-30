@@ -46,6 +46,15 @@ export type MetricEvidence = {
   passed: boolean | null;
 };
 
+export type ConfidenceLevel = 'high' | 'medium' | 'low';
+
+export type FunnelInsightCode =
+  | 'hook_weak'
+  | 'bait_mismatch'
+  | 'both_weak'
+  | 'funnel_ok'
+  | 'funnel_unknown';
+
 export type DiagnosisResult = {
   row: SnapshotRow;
   action: ActionCode;
@@ -54,4 +63,11 @@ export type DiagnosisResult = {
   efficiency: LayerVerdict;
   quality: LayerVerdict;
   evidence: MetricEvidence[];
+  /** 0–100，字段缺失/数据异常会下调 */
+  confidence: number;
+  confidenceLevel: ConfidenceLevel;
+  /** 漏斗组合洞察（CTR×CVR） */
+  funnelInsight: FunnelInsightCode;
+  funnelInsightLabel: string;
+  anomalies: string[];
 };

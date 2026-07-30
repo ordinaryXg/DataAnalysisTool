@@ -9,6 +9,8 @@ import {
   Select,
   Space,
   Switch,
+  Table,
+  Tag,
   Typography,
   message,
 } from 'antd';
@@ -252,6 +254,67 @@ export const TemplatesPage: React.FC = () => {
             </Row>
           </>
         )}
+
+        <Card title="已有模板" size="small">
+          <Table
+            size="small"
+            rowKey="id"
+            pagination={false}
+            dataSource={templates}
+            onRow={(record) => ({
+              onClick: () => setSelectedId(record.id),
+              style: {
+                cursor: 'pointer',
+                background: record.id === selectedId ? '#e6f4ff' : undefined,
+              },
+            })}
+            columns={[
+              {
+                title: '名称',
+                dataIndex: 'name',
+                key: 'name',
+                render: (name: string, r: StrategyTemplate) => (
+                  <Space>
+                    <Text>{name}</Text>
+                    {r.id === selectedId ? <Tag color="blue">编辑中</Tag> : null}
+                  </Space>
+                ),
+              },
+              {
+                title: '类型',
+                key: 'kind',
+                width: 100,
+                render: (_: unknown, r: StrategyTemplate) =>
+                  r.builtin ? <Tag>内置</Tag> : <Tag color="processing">自定义</Tag>,
+              },
+              {
+                title: '启用规则数',
+                key: 'rules',
+                width: 110,
+                render: (_: unknown, r: StrategyTemplate) =>
+                  r.rules.filter((rule) => rule.enabled).length,
+              },
+              {
+                title: '操作',
+                key: 'action',
+                width: 100,
+                render: (_: unknown, r: StrategyTemplate) => (
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedId(r.id);
+                    }}
+                  >
+                    编辑
+                  </Button>
+                ),
+              },
+            ]}
+            locale={{ emptyText: '暂无模板' }}
+          />
+        </Card>
       </Space>
     </div>
   );

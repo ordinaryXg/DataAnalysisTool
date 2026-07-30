@@ -11,6 +11,10 @@ export function exportDiagnosisToXlsx(results: DiagnosisResult[], destPath: stri
     理由: r.reason,
     efficiency: r.efficiency,
     quality: r.quality,
+    置信度: r.confidence,
+    置信等级: r.confidenceLevel,
+    漏斗洞察: r.funnelInsightLabel,
+    异常: r.anomalies.join('；'),
   }));
 
   const worksheet = XLSX.utils.json_to_sheet(rows);

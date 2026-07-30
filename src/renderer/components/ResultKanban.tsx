@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { Typography } from 'antd';
+import { Tag, Typography } from 'antd';
+import { CONFIDENCE_LABELS } from '../../core/confidence';
 import { ACTION_LABELS } from '../../shared/schema';
 import type { ActionCode, DiagnosisResult } from '../../shared/types';
 import { ActionTag } from './ActionTag';
@@ -64,6 +65,12 @@ export const ResultKanban: React.FC<Props> = ({ results }) => {
               ) : (
                 items.map((item, idx) => {
                   const chips = metricChips(item.row);
+                  const confColor =
+                    item.confidenceLevel === 'high'
+                      ? 'success'
+                      : item.confidenceLevel === 'medium'
+                        ? 'warning'
+                        : 'error';
                   return (
                     <div
                       key={`${code}-${idx}-${item.row.creative ?? ''}`}
@@ -77,15 +84,17 @@ export const ResultKanban: React.FC<Props> = ({ results }) => {
                           .filter(Boolean)
                           .join(' · ') || '—'}
                       </Text>
-                      {chips.length > 0 ? (
-                        <div className="result-kanban-chips">
-                          {chips.map((c) => (
-                            <span key={c} className="result-kanban-chip">
-                              {c}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
+                      <div className="result-kanban-chips">
+                        <Tag color={confColor} style={{ marginInlineEnd: 0 }}>
+                          置信{CONFIDENCE_LABELS[item.confidenceLevel]} {item.confidence}
+                        </Tag>
+                        <Tag style={{ marginInlineEnd: 0 }}>{item.funnelInsightLabel}</Tag>
+                        {chips.map((c) => (
+                          <span key={c} className="result-kanban-chip">
+                            {c}
+                          </span>
+                        ))}
+                      </div>
                       <Paragraph
                         type="secondary"
                         ellipsis={{ rows: 2 }}
