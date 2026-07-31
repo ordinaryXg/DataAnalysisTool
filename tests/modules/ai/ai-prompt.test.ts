@@ -54,6 +54,16 @@ describe('ai prompts & settings', () => {
     expect(getSystemPrompt('ua_placement')).toContain('单轮分析');
   });
 
+  it('portfolio system prompt asks for combo report structure', () => {
+    const ua = getSystemPrompt('ua_placement', 'portfolio');
+    expect(ua).toContain('整体结论摘要');
+    expect(ua).toContain('代表性素材');
+    const cp = getSystemPrompt('creative_planner', 'portfolio');
+    expect(cp).toContain('代表性素材');
+    // single 仍含原结构
+    expect(getSystemPrompt('ua_placement', 'single')).toContain('结论摘要');
+  });
+
   it('builds user prompt with metrics and engine verdict', () => {
     const text = buildUserPrompt(sampleResult, { templateName: '默认模板' });
     expect(text).toContain('机甲开场A');
