@@ -3,10 +3,11 @@ import { Alert, Button, Modal, Segmented, Select, Space, Table, Tag, Typography,
 import { EyeOutlined, RobotOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useNavigate } from 'react-router-dom';
-import { AI_ANALYZE_HARD_MAX_ITEMS } from '../../modules/ai';
+import { PORTFOLIO_DETAIL_MAX } from '../../modules/ai';
 import { confidenceTagColor, formatConfidenceScore } from '../../modules/diagnosis';
 import {
   AI_ROLE_OPTIONS,
+  type AiAnalyzeMode,
   type AiAnalyzeResponse,
   type AiRoleId,
 } from '../../shared/ai';
@@ -93,31 +94,17 @@ export const WorkbenchPage: React.FC = () => {
   }, []);
 
   const runAiAnalyze = useCallback(
-    async (targets: DiagnosisResult[]) => {
+    async (targets: DiagnosisResult[], mode: AiAnalyzeMode = 'single') => {
       if (!targets.length) {
         message.warning('没有可分析的素材');
         return;
       }
 
-      let list = targets;
-      if (targets.length > AI_ANALYZE_HARD_MAX_ITEMS) {
+      if (mode === 'portfolio' && targets.length > PORTFOLIO_DETAIL_MAX) {
         const ok = await new Promise<boolean>((resolve) => {
           Modal.confirm({
-            title: '批量分析确认',
-            content: `当前共 ${targets.length} 条。思考模式下逐条调用较慢，本次最多分析前 ${AI_ANALYZE_HARD_MAX_ITEMS} 条。建议优先对单条点「AI」，或先筛选后再全体分析。`,
-            okText: `分析前 ${AI_ANALYZE_HARD_MAX_ITEMS} 条`,
-            cancelText: '取消',
-            onOk: () => resolve(true),
-            onCancel: () => resolve(false),
-          });
-        });
-        if (!ok) return;
-        list = targets.slice(0, AI_ANALYZE_HARD_MAX_ITEMS);
-      } else if (targets.length > 3) {
-        const ok = await new Promise<boolean>((resolve) => {
-          Modal.confirm({
-            title: '批量分析确认',
-            content: `将对 ${targets.length} 条素材逐条调用 DeepSeek（可能需数分钟）。确定继续？`,
+            title: '整表 AI 分析',
+            content: `当前共 ${targets.length} 条。将进行一次整表组合分析（明细可能抽样至约 ${PORTFOLIO_DETAIL_MAX} 行，分布统计仍基于全量）。`,
             okText: '开始分析',
             cancelText: '取消',
             onOk: () => resolve(true),
@@ -132,7 +119,11 @@ export const WorkbenchPage: React.FC = () => {
       setAiLoading(true);
       setAiError(null);
       setAiResponse(null);
-      setAiProgress({ current: 1, total: list.length, phase: 'start' });
+      setAiProgress(
+        mode === 'portfolio'
+          ? { current: 1, total: 1, creative: '整表组合分析', phase: 'start' }
+          : { current: 1, total: 1, phase: 'start' },
+      );
 
       const off = window.api.onAiAnalyzeProgress((info) => {
         setAiProgress(info);
@@ -140,23 +131,34 @@ export const WorkbenchPage: React.FC = () => {
 
       try {
         const res = await window.api.aiAnalyze({
-          results: list,
+          results: targets,
           role: aiRole,
           templateName,
+          mode,
         });
         setAiResponse(res);
-        const failed = res.items.filter((i) => i.error).length;
-        const success = res.items.filter((i) => !i.error && i.text).length;
-        if (failed === res.items.length || success === 0) {
-          setAiError(res.items.find((i) => i.error)?.error ?? '全部分析失败，请检查 API Key、网络与模型设置');
-        } else if (failed > 0) {
-          message.warning(`${failed} 条分析失败，${success} 条已完成`);
+        if (mode === 'portfolio') {
+          if (res.items[0]?.error) {
+            setAiError(res.items[0].error);
+          }
+        } else {
+          const failed = res.items.filter((i) => i.error).length;
+          const success = res.items.filter((i) => !i.error && i.text).length;
+          if (failed === res.items.length || success === 0) {
+            setAiError(
+              res.items.find((i) => i.error)?.error ??
+                '全部分析失败，请检查 API Key、网络与模型设置',
+            );
+          } else if (failed > 0) {
+            message.warning(`${failed} 条分析失败，${success} 条已完成`);
+          }
         }
       } catch (err) {
         setAiError(err instanceof Error ? err.message : String(err));
       } finally {
         off();
         setAiLoading(false);
+        setAiProgress(null);
       }
     },
     [activeTemplateId, aiRole, templates],
@@ -246,7 +248,7 @@ export const WorkbenchPage: React.FC = () => {
                 size="small"
                 icon={<RobotOutlined />}
                 disabled={idx < 0 || aiLoading}
-                onClick={() => void runAiAnalyze([record])}
+                onClick={() => void runAiAnalyze([record], 'single')}
               >
                 AI分析
               </Button>
@@ -364,7 +366,7 @@ export const WorkbenchPage: React.FC = () => {
               icon={<RobotOutlined />}
               loading={aiLoading}
               disabled={results.length === 0}
-              onClick={() => void runAiAnalyze(results)}
+              onClick={() => void runAiAnalyze(results, 'portfolio')}
             >
               全体AI分析
             </Button>

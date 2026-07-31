@@ -258,7 +258,7 @@ export function registerIpcHandlers(): void {
         throw new Error('没有可分析的素材');
       }
       console.log(
-        `[ai-analyze] model=${settings.aiModel} effort=${settings.aiReasoningEffort} items=${request.results.length}`,
+        `[ai-analyze] mode=${request.mode ?? 'single'} model=${settings.aiModel} effort=${settings.aiReasoningEffort} items=${request.results.length}`,
       );
       return analyzeMaterialsWithDeepSeek(request, {
         apiKey: settings.aiApiKey,

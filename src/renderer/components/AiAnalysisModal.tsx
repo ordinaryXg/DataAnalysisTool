@@ -112,9 +112,11 @@ export const AiAnalysisModal: React.FC<Props> = ({
           <div style={{ marginTop: 16 }}>
             <Text>
               {progress
-                ? `正在分析 ${progress.current}/${progress.total}${
-                    progress.creative ? `：${progress.creative}` : ''
-                  }`
+                ? progress.total === 1 && progress.creative === '整表组合分析'
+                  ? '正在进行整表 AI 分析…'
+                  : `正在分析 ${progress.current}/${progress.total}${
+                      progress.creative ? `：${progress.creative}` : ''
+                    }`
                 : '正在连接 DeepSeek…'}
             </Text>
           </div>
