@@ -246,19 +246,30 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(
     'ai-analyze',
-    async (_event, request: AiAnalyzeRequest): Promise<AiAnalyzeResponse> => {
+    async (event, request: AiAnalyzeRequest): Promise<AiAnalyzeResponse> => {
       const settings = settingsStore.get();
       if (settings.aiProvider !== 'deepseek') {
         throw new Error('当前仅支持 DeepSeek 接口');
       }
+      if (!settings.aiApiKey?.trim()) {
+        throw new Error('未配置 DeepSeek API Key，请先在「设置 → AI 接口」中填写并点击保存');
+      }
       if (!request?.results?.length) {
         throw new Error('没有可分析的素材');
       }
+      console.log(
+        `[ai-analyze] model=${settings.aiModel} effort=${settings.aiReasoningEffort} items=${request.results.length}`,
+      );
       return analyzeMaterialsWithDeepSeek(request, {
         apiKey: settings.aiApiKey,
         baseUrl: settings.aiBaseUrl,
         model: settings.aiModel,
         reasoningEffort: settings.aiReasoningEffort,
+        onProgress: (info) => {
+          if (!event.sender.isDestroyed()) {
+            event.sender.send('ai-analyze-progress', info);
+          }
+        },
       });
     },
   );

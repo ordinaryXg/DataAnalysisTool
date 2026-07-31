@@ -53,6 +53,15 @@ declare global {
       }): Promise<WorkbenchSession>;
       renameWorkbench(id: string, name: string): Promise<WorkbenchSession>;
       aiAnalyze(request: AiAnalyzeRequest): Promise<AiAnalyzeResponse>;
+      onAiAnalyzeProgress(
+        callback: (info: {
+          current: number;
+          total: number;
+          creative?: string;
+          phase: 'start' | 'done' | 'error';
+          error?: string;
+        }) => void,
+      ): () => void;
     };
   }
 }

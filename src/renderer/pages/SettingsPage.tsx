@@ -229,8 +229,9 @@ export const SettingsPage: React.FC = () => {
 
         <Card size="small" title="AI 接口（DeepSeek）" className="cg-card">
           <Paragraph type="secondary" style={{ marginTop: 0 }}>
-            密钥仅保存在本机。工作台「AI 分析」为单轮调用，默认使用 MAX 多思考模式（
-            <Text code>reasoning_effort=max</Text>）。
+            密钥仅保存在本机。工作台「AI 分析」为单轮调用。默认模型为{' '}
+            <Text code>deepseek-v4-flash</Text>、思考强度{' '}
+            <Text code>high</Text>（更快）；需要更强推理时可改为 Pro + MAX。
           </Paragraph>
           <Form.Item name="aiProvider" label="服务商">
             <Select disabled options={[{ value: 'deepseek', label: 'DeepSeek' }]} />
@@ -258,8 +259,8 @@ export const SettingsPage: React.FC = () => {
             >
               <Select
                 options={[
-                  { value: DEEPSEEK_DEFAULT_MODEL, label: 'deepseek-v4-pro（推荐）' },
-                  { value: 'deepseek-v4-flash', label: 'deepseek-v4-flash' },
+                  { value: 'deepseek-v4-flash', label: 'deepseek-v4-flash（推荐，更快）' },
+                  { value: 'deepseek-v4-pro', label: 'deepseek-v4-pro（更强）' },
                 ]}
               />
             </Form.Item>
@@ -271,8 +272,8 @@ export const SettingsPage: React.FC = () => {
             >
               <Select
                 options={[
-                  { value: 'max', label: 'MAX 多思考（默认）' },
-                  { value: 'high', label: 'High 思考' },
+                  { value: 'high', label: 'High 思考（推荐）' },
+                  { value: 'max', label: 'MAX 多思考（更慢）' },
                 ]}
               />
             </Form.Item>

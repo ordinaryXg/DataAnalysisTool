@@ -60,7 +60,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   aiApiKey: '',
   aiBaseUrl: DEEPSEEK_DEFAULT_BASE_URL,
   aiModel: DEEPSEEK_DEFAULT_MODEL,
-  aiReasoningEffort: 'max',
+  aiReasoningEffort: 'high',
   aiDefaultRole: 'ua_placement',
 };
 

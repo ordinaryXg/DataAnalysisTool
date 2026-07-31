@@ -1,8 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Collapse, Modal, Spin, Typography } from 'antd';
+import { Alert, Collapse, Modal, Progress, Spin, Typography } from 'antd';
 import { AI_ROLE_OPTIONS, type AiAnalyzeResponse, type AiRoleId } from '../../shared/ai';
 
 const { Paragraph, Text, Title } = Typography;
+
+export type AiProgressInfo = {
+  current: number;
+  total: number;
+  creative?: string;
+  phase: 'start' | 'done' | 'error';
+  error?: string;
+};
 
 type Props = {
   open: boolean;
@@ -10,6 +18,7 @@ type Props = {
   role: AiRoleId;
   response: AiAnalyzeResponse | null;
   error: string | null;
+  progress: AiProgressInfo | null;
   onClose: () => void;
 };
 
@@ -67,6 +76,7 @@ export const AiAnalysisModal: React.FC<Props> = ({
   role,
   response,
   error,
+  progress,
   onClose,
 }) => {
   const [activeKeys, setActiveKeys] = useState<string | string[]>(['0']);
@@ -74,6 +84,15 @@ export const AiAnalysisModal: React.FC<Props> = ({
   const title = loading
     ? 'AI 分析进行中…'
     : `AI 分析 · ${roleLabel(role)}${response ? ` · ${response.model}` : ''}`;
+
+  const percent =
+    progress && progress.total > 0
+      ? Math.round(((progress.current - (progress.phase === 'start' ? 1 : 0)) / progress.total) * 100)
+      : 0;
+  const displayPercent =
+    progress && progress.phase !== 'start'
+      ? Math.round((progress.current / progress.total) * 100)
+      : Math.max(0, Math.min(99, percent));
 
   return (
     <Modal
@@ -88,8 +107,27 @@ export const AiAnalysisModal: React.FC<Props> = ({
       }}
     >
       {loading ? (
-        <div style={{ textAlign: 'center', padding: '32px 0' }}>
-          <Spin size="large" tip="正在调用 DeepSeek（MAX 思考）单轮分析…" />
+        <div style={{ textAlign: 'center', padding: '24px 0 8px' }}>
+          <Spin size="large" />
+          <div style={{ marginTop: 16 }}>
+            <Text>
+              {progress
+                ? `正在分析 ${progress.current}/${progress.total}${
+                    progress.creative ? `：${progress.creative}` : ''
+                  }`
+                : '正在连接 DeepSeek…'}
+            </Text>
+          </div>
+          {progress ? (
+            <Progress
+              percent={displayPercent}
+              status={progress.phase === 'error' ? 'exception' : 'active'}
+              style={{ marginTop: 12, maxWidth: 400, marginInline: 'auto' }}
+            />
+          ) : null}
+          <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
+            思考模式较慢属正常；单条通常数十秒到数分钟。可在设置中改为 Flash + High 以加快速度。
+          </Paragraph>
         </div>
       ) : null}
 

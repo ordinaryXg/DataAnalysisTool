@@ -1,4 +1,4 @@
-export { buildUserPrompt } from './build-prompt';
+export { analyzeMaterialsWithDeepSeek, AI_ANALYZE_HARD_MAX_ITEMS } from './analyze';
 export { deepseekChatCompletion } from './deepseek-client';
-export { analyzeMaterialsWithDeepSeek } from './analyze';
+export { buildUserPrompt } from './build-prompt';
 export { getSystemPrompt } from './prompts/roles';

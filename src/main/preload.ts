@@ -63,6 +63,32 @@ const api = {
     ipcRenderer.invoke('rename-workbench', id, name),
   aiAnalyze: (request: AiAnalyzeRequest): Promise<AiAnalyzeResponse> =>
     ipcRenderer.invoke('ai-analyze', request),
+  onAiAnalyzeProgress: (
+    callback: (info: {
+      current: number;
+      total: number;
+      creative?: string;
+      phase: 'start' | 'done' | 'error';
+      error?: string;
+    }) => void,
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      info: {
+        current: number;
+        total: number;
+        creative?: string;
+        phase: 'start' | 'done' | 'error';
+        error?: string;
+      },
+    ) => {
+      callback(info);
+    };
+    ipcRenderer.on('ai-analyze-progress', listener);
+    return () => {
+      ipcRenderer.removeListener('ai-analyze-progress', listener);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld('api', api);

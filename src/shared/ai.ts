@@ -23,7 +23,7 @@ export const AI_ROLE_OPTIONS: { value: AiRoleId; label: string; desc: string }[]
 ];
 
 export const DEEPSEEK_DEFAULT_BASE_URL = 'https://api.deepseek.com';
-export const DEEPSEEK_DEFAULT_MODEL = 'deepseek-v4-pro';
+export const DEEPSEEK_DEFAULT_MODEL = 'deepseek-v4-flash';
 
 export type AiAnalyzeRequest = {
   /** 一条或多条诊断结果；批量时按序分析 */

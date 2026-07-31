@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Segmented, Select, Space, Table, Tag, Typography, message } from 'antd';
+import { Alert, Button, Modal, Segmented, Select, Space, Table, Tag, Typography, message } from 'antd';
 import { EyeOutlined, RobotOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useNavigate } from 'react-router-dom';
+import { AI_ANALYZE_HARD_MAX_ITEMS } from '../../modules/ai';
 import { confidenceTagColor, formatConfidenceScore } from '../../modules/diagnosis';
 import {
   AI_ROLE_OPTIONS,
@@ -12,7 +13,7 @@ import {
 import { ACTION_LABELS } from '../../shared/schema';
 import type { ActionCode, DiagnosisResult } from '../../shared/types';
 import { ActionTag } from '../components/ActionTag';
-import { AiAnalysisModal } from '../components/AiAnalysisModal';
+import { AiAnalysisModal, type AiProgressInfo } from '../components/AiAnalysisModal';
 import { ImportDropZone } from '../components/ImportDropZone';
 import { ResultChartDashboard } from '../components/ResultChartDashboard';
 import { resizableTableComponents, useResizableColumns } from '../components/useResizableColumns';
@@ -78,6 +79,7 @@ export const WorkbenchPage: React.FC = () => {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResponse, setAiResponse] = useState<AiAnalyzeResponse | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [aiProgress, setAiProgress] = useState<AiProgressInfo | null>(null);
 
   useEffect(() => {
     void (async () => {
@@ -96,27 +98,64 @@ export const WorkbenchPage: React.FC = () => {
         message.warning('没有可分析的素材');
         return;
       }
+
+      let list = targets;
+      if (targets.length > AI_ANALYZE_HARD_MAX_ITEMS) {
+        const ok = await new Promise<boolean>((resolve) => {
+          Modal.confirm({
+            title: '批量分析确认',
+            content: `当前共 ${targets.length} 条。思考模式下逐条调用较慢，本次最多分析前 ${AI_ANALYZE_HARD_MAX_ITEMS} 条。建议优先对单条点「AI」，或先筛选后再全体分析。`,
+            okText: `分析前 ${AI_ANALYZE_HARD_MAX_ITEMS} 条`,
+            cancelText: '取消',
+            onOk: () => resolve(true),
+            onCancel: () => resolve(false),
+          });
+        });
+        if (!ok) return;
+        list = targets.slice(0, AI_ANALYZE_HARD_MAX_ITEMS);
+      } else if (targets.length > 3) {
+        const ok = await new Promise<boolean>((resolve) => {
+          Modal.confirm({
+            title: '批量分析确认',
+            content: `将对 ${targets.length} 条素材逐条调用 DeepSeek（可能需数分钟）。确定继续？`,
+            okText: '开始分析',
+            cancelText: '取消',
+            onOk: () => resolve(true),
+            onCancel: () => resolve(false),
+          });
+        });
+        if (!ok) return;
+      }
+
       const templateName = templates.find((t) => t.id === activeTemplateId)?.name;
       setAiOpen(true);
       setAiLoading(true);
       setAiError(null);
       setAiResponse(null);
+      setAiProgress({ current: 1, total: list.length, phase: 'start' });
+
+      const off = window.api.onAiAnalyzeProgress((info) => {
+        setAiProgress(info);
+      });
+
       try {
         const res = await window.api.aiAnalyze({
-          results: targets,
+          results: list,
           role: aiRole,
           templateName,
         });
         setAiResponse(res);
         const failed = res.items.filter((i) => i.error).length;
-        if (failed === res.items.length) {
-          setAiError(res.items[0]?.error ?? '全部分析失败');
+        const success = res.items.filter((i) => !i.error && i.text).length;
+        if (failed === res.items.length || success === 0) {
+          setAiError(res.items.find((i) => i.error)?.error ?? '全部分析失败，请检查 API Key、网络与模型设置');
         } else if (failed > 0) {
-          message.warning(`${failed} 条分析失败，其余已完成`);
+          message.warning(`${failed} 条分析失败，${success} 条已完成`);
         }
       } catch (err) {
         setAiError(err instanceof Error ? err.message : String(err));
       } finally {
+        off();
         setAiLoading(false);
       }
     },
@@ -406,8 +445,12 @@ export const WorkbenchPage: React.FC = () => {
         role={aiRole}
         response={aiResponse}
         error={aiError}
+        progress={aiProgress}
         onClose={() => {
-          if (!aiLoading) setAiOpen(false);
+          if (!aiLoading) {
+            setAiOpen(false);
+            setAiProgress(null);
+          }
         }}
       />
     </div>

@@ -59,11 +59,11 @@ describe('ai prompts & settings', () => {
     expect(text).toContain('规则证据');
   });
 
-  it('defaults AI settings to DeepSeek MAX thinking', () => {
+  it('defaults AI settings to DeepSeek flash + high thinking', () => {
     const s = mergeAppSettings({});
     expect(s.aiProvider).toBe('deepseek');
-    expect(s.aiModel).toBe('deepseek-v4-pro');
-    expect(s.aiReasoningEffort).toBe('max');
+    expect(s.aiModel).toBe('deepseek-v4-flash');
+    expect(s.aiReasoningEffort).toBe('high');
     expect(s.aiDefaultRole).toBe('ua_placement');
     expect(s.aiBaseUrl).toContain('deepseek.com');
   });
