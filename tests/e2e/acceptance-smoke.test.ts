@@ -1,10 +1,10 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { diagnoseRows } from '../../src/core/diagnose';
-import { getDefaultTemplate } from '../../src/core/default-template';
-import { exportDiagnosisToXlsx } from '../../src/main/export-results';
-import { importFileFromPath } from '../../src/main/import-file';
+import { diagnoseRows } from '../../src/modules/diagnosis';
+import { getDefaultTemplate } from '../../src/modules/diagnosis';
+import { exportDiagnosisToXlsx } from '../../src/main/io/export-results';
+import { importFileFromPath } from '../../src/main/io/import-file';
 import type { StrategyTemplate } from '../../src/shared/types';
 
 const SAMPLE =

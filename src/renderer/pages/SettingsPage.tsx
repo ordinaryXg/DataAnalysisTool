@@ -16,6 +16,7 @@ import {
   mergeAppSettings,
   type AppSettings,
 } from '../../shared/settings';
+import { UI_SKIN_OPTIONS, type UiSkinId } from '../../shared/skins';
 import {
   AUDIENCE_LABELS,
   GENRE_LABELS,
@@ -25,10 +26,16 @@ import {
   type CreativeGenre,
   type CreativeGesture,
   type CreativeMarket,
-} from '../../shared/creative-matrix';
+} from '../../modules/creative';
 import { useAnalysisStore } from '../store/analysis-store';
+import { applyDocumentSkin } from '../theme/skins';
 
 const { Title, Text, Paragraph } = Typography;
+
+function dispatchSkinChange(skin: UiSkinId) {
+  applyDocumentSkin(skin);
+  window.dispatchEvent(new CustomEvent('app-skin-change', { detail: skin }));
+}
 
 /**
  * 设置页内容结构（产品设计）：
@@ -41,6 +48,7 @@ export const SettingsPage: React.FC = () => {
   const templates = useAnalysisStore((s) => s.templates);
   const applySettingsPrefs = useAnalysisStore((s) => s.applySettingsPrefs);
   const [form] = Form.useForm<AppSettings>();
+  const uiSkin = Form.useWatch('uiSkin', form) as UiSkinId | undefined;
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [appInfo, setAppInfo] = useState<{
@@ -74,6 +82,7 @@ export const SettingsPage: React.FC = () => {
       setSaving(true);
       const saved = await window.api.saveSettings(mergeAppSettings(values));
       applySettingsPrefs(saved);
+      dispatchSkinChange(saved.uiSkin);
       form.setFieldsValue(saved);
       message.success('设置已保存');
     } catch (err) {
@@ -108,6 +117,38 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       <Form form={form} layout="vertical" disabled={loading} className="settings-form">
+        <Card size="small" title="皮肤设置" className="cg-card">
+          <Paragraph type="secondary" style={{ marginTop: 0 }}>
+            切换后即时预览；点击「保存设置」写入本地。
+          </Paragraph>
+          <Form.Item name="uiSkin" rules={[{ required: true, message: '请选择皮肤' }]}>
+            <div className="skin-picker">
+              {UI_SKIN_OPTIONS.map((opt) => {
+                const active = (uiSkin ?? 'aurora') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`skin-card${active ? ' is-active' : ''}`}
+                    onClick={() => {
+                      form.setFieldValue('uiSkin', opt.id);
+                      dispatchSkinChange(opt.id);
+                    }}
+                  >
+                    <span className="skin-swatches" aria-hidden>
+                      {opt.swatch.map((c) => (
+                        <span key={c} style={{ background: c }} />
+                      ))}
+                    </span>
+                    <span className="skin-card-title">{opt.label}</span>
+                    <span className="skin-card-desc">{opt.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </Form.Item>
+        </Card>
+
         <Card size="small" title="工作台默认" className="cg-card">
           <Paragraph type="secondary" style={{ marginTop: 0 }}>
             影响导入分析前的默认策略与结果区展示习惯。

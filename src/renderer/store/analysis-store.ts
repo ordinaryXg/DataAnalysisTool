@@ -401,6 +401,11 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
       patch.activeTemplateId = settings.defaultTemplateId;
     }
     set(patch);
+    if (typeof document !== 'undefined' && settings.uiSkin) {
+      document.documentElement.setAttribute('data-skin', settings.uiSkin);
+      document.body.setAttribute('data-skin', settings.uiSkin);
+      window.dispatchEvent(new CustomEvent('app-skin-change', { detail: settings.uiSkin }));
+    }
   },
   drillToListByAction: (action) =>
     set({

@@ -3,7 +3,7 @@ import { Alert, Button, Segmented, Select, Space, Table, Tag, Typography } from 
 import { EyeOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useNavigate } from 'react-router-dom';
-import { confidenceTagColor, formatConfidenceScore } from '../../core/confidence';
+import { confidenceTagColor, formatConfidenceScore } from '../../modules/diagnosis';
 import { ACTION_LABELS } from '../../shared/schema';
 import type { ActionCode, DiagnosisResult } from '../../shared/types';
 import { ActionTag } from '../components/ActionTag';
@@ -160,12 +160,6 @@ export const WorkbenchPage: React.FC = () => {
   useEffect(() => {
     void loadTemplates();
   }, [loadTemplates]);
-
-  useEffect(() => {
-    if ((viewMode as string) === 'overview') {
-      setViewMode('list');
-    }
-  }, [viewMode, setViewMode]);
 
   useEffect(() => {
     const el = resultsRef.current;

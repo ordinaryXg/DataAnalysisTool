@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { WorkbenchStore } from '../../src/main/workbench-store';
+import { WorkbenchStore } from '../../src/main/stores/workbench-store';
 
 describe('WorkbenchStore', () => {
   let root: string;

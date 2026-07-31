@@ -66,6 +66,21 @@ npm test -- tests/e2e/acceptance-smoke.test.ts
 
 动作矩阵：效率+质量都达标 → 加投；效率达标质量不达标 → 换素材；效率不达标质量达标 → 观察；双不达标 → 停投；关键层无法判定 → 无法诊断 / 观察（见设计文档）。
 
+## 代码结构
+
+```text
+src/
+  main/           # Electron 主进程：ipc、preload、stores/、io/
+  modules/
+    diagnosis/    # 诊断引擎（解析、分层、动作、置信度）
+    creative/     # 创意矩阵与脚本生成
+    results/      # 结果分布与看板图数据
+  shared/         # 跨进程契约与字段 schema
+  renderer/       # React UI：pages / components / store
+config/           # Webpack 配置（Forge 引用）
+tests/modules/    # 与 modules 对齐的单测
+```
+
 ## 文档
 
 | 文档 | 说明 |

@@ -22,10 +22,22 @@ import {
   buildPieData,
   buildProjectActionStacks,
   getActionColor,
-} from '../../core/chart-dashboard';
+} from '../../modules/results';
 import type { ActionCode, DiagnosisResult } from '../../shared/types';
 
 const { Text, Title } = Typography;
+
+const CHART_AXIS = { fontSize: 11, fill: '#9aa3b2' };
+const CHART_GRID = 'rgba(150, 168, 190, 0.12)';
+const CHART_TOOLTIP = {
+  contentStyle: {
+    background: 'rgba(14, 18, 26, 0.94)',
+    border: '1px solid rgba(150, 168, 190, 0.25)',
+    borderRadius: 10,
+    color: '#e6eaf0',
+  },
+  labelStyle: { color: '#9aa3b2' },
+};
 
 type Props = {
   results: DiagnosisResult[];
@@ -82,12 +94,13 @@ export const ResultChartDashboard: React.FC<Props> = ({ results, onDrillAction }
                 ))}
               </Pie>
               <Tooltip
+                {...CHART_TOOLTIP}
                 formatter={(value: number, _name, item) => {
                   const p = (item?.payload as { percent?: number })?.percent;
                   return [`${value} 条（${p ?? 0}%）`, '数量'];
                 }}
               />
-              <Legend />
+              <Legend wrapperStyle={{ color: '#9aa3b2' }} />
             </PieChart>
           </ResponsiveContainer>
         </div>
@@ -103,11 +116,19 @@ export const ResultChartDashboard: React.FC<Props> = ({ results, onDrillAction }
         <div className="result-chart-body">
           <ResponsiveContainer width="100%" height={280}>
             <LineChart data={channelSeries} margin={{ top: 8, right: 12, left: 0, bottom: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="channel" tick={{ fontSize: 11 }} interval={0} angle={-20} textAnchor="end" height={56} />
-              <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-              <Tooltip />
-              <Legend />
+              <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
+              <XAxis
+                dataKey="channel"
+                tick={CHART_AXIS}
+                interval={0}
+                angle={-20}
+                textAnchor="end"
+                height={56}
+                stroke="#5a6a7c"
+              />
+              <YAxis allowDecimals={false} tick={CHART_AXIS} stroke="#5a6a7c" />
+              <Tooltip {...CHART_TOOLTIP} />
+              <Legend wrapperStyle={{ color: '#9aa3b2' }} />
               {BOARD_ACTION_ORDER.map((code) => (
                 <Line
                   key={code}
@@ -148,11 +169,11 @@ export const ResultChartDashboard: React.FC<Props> = ({ results, onDrillAction }
               data={projectStacks}
               margin={{ top: 8, right: 16, left: 8, bottom: 8 }}
             >
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
-              <YAxis type="category" dataKey="project" width={88} tick={{ fontSize: 11 }} />
-              <Tooltip />
-              <Legend />
+              <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
+              <XAxis type="number" allowDecimals={false} tick={CHART_AXIS} stroke="#5a6a7c" />
+              <YAxis type="category" dataKey="project" width={88} tick={CHART_AXIS} stroke="#5a6a7c" />
+              <Tooltip {...CHART_TOOLTIP} />
+              <Legend wrapperStyle={{ color: '#9aa3b2' }} />
               {BOARD_ACTION_ORDER.map((code) => (
                 <Bar
                   key={code}

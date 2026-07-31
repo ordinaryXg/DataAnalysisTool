@@ -1,4 +1,4 @@
-import { EMPTY_DATA_MESSAGE, importFileBuffer } from '../../src/main/import-file';
+import { EMPTY_DATA_MESSAGE, importFileBuffer } from '../../src/main/io/import-file';
 
 describe('importFileBuffer', () => {
   it('fails when headers exist but body is empty', () => {

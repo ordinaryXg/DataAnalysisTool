@@ -43,31 +43,33 @@
 ```text
 ┌─────────────────────────────────────────────────────────┐
 │  Electron Renderer（React + HashRouter）                 │
-│  工作台 | 策略模板 | Zustand 会话状态                      │
+│  分析工作台 | 策略模板 | 创意生成器 | 设置                 │
 └─────────────┬──────────────────────────────▲───────────┘
               │ preload IPC                  │
 ┌─────────────▼──────────────────────────────┴───────────┐
-│  Electron Main                                          │
-│  文件对话框 · 导入解析 · 模板持久化 · 调用引擎 · 导出     │
+│  Electron Main（ipc · stores · io）                      │
+│  对话框 · 导入解析 · 模板/工作台/设置持久化 · 导出         │
 └─────────────┬──────────────────────────────────────────┘
               │ 纯函数调用
 ┌─────────────▼──────────────────────────────────────────┐
-│  src/core（可 Jest 单测）                                │
-│  规范化 · 表头映射 · 分层判定 · 动作/理由 · 漏斗/置信度   │
+│  src/modules                                            │
+│  diagnosis · creative · results（均可 Jest 单测）        │
 └────────────────────────────────────────────────────────┘
 ```
 
 | 模块 | 职责 | 依赖 |
 |------|------|------|
-| `src/shared` | 标准字段、别名、类型、导入限制 | 无 |
-| `src/core` | 解析映射、诊断引擎、模板校验、漏斗洞察/置信度 | `shared` |
-| `src/main` | IPC、读文件、模板 JSON 存储、导出 | `core`, `shared` |
-| `src/renderer` | 页面与交互；不承载诊断算法 | 经 preload 调 main |
+| `src/shared` | 标准字段、别名、类型、导入限制、工作台/设置契约 | 无 |
+| `src/modules/diagnosis` | 解析映射、诊断引擎、模板校验、漏斗/置信度 | `shared` |
+| `src/modules/creative` | 创意矩阵与 60s 策划脚本生成 | `shared` |
+| `src/modules/results` | 结果分布与看板图表数据 | `shared` |
+| `src/main` | IPC；`stores/` 持久化；`io/` 导入导出 | `modules/*`, `shared` |
+| `src/renderer` | 页面与交互；不承载诊断算法 | 经 preload 调 main；可读 modules 纯展示函数 |
+| `config/` | Webpack 构建配置（Forge 引用） | — |
 
-**理由：** 分析逻辑与 UI 解耦，单测不依赖 Electron；main 负责 IO 与安全边界。
+**理由：** 分析逻辑与 UI 解耦，单测不依赖 Electron；按业务域分目录，避免 `core` 杂糅。
 
 **刻意不做（相对 ClawFlow）：** gateway、workspace、agent、sqlite、飞书桥、向量库等。
-
 ---
 
 ### ADR-001.4 技术选型
@@ -80,7 +82,7 @@
 | 状态 | Zustand | 仅会话内导入行与诊断结果 |
 | 表格解析 | `xlsx` + `papaparse` | xlsx/xls 与 csv |
 | 持久化 | `app.getPath('userData')` 下 JSON | MVP 不引入 sqlite |
-| 测试 | Jest | `src/core` 单测 + e2e smoke |
+| 测试 | Jest | `tests/modules/*` 单测 + e2e smoke |
 
 ---
 
@@ -110,7 +112,7 @@
 
 - 比率字段统一存 **0–1**；导入时对百分数做启发式规范化。  
 - 动作枚举：`scale_up` | `watch` | `pause` | `replace` | `undetermined`。  
-- 自定义模板存用户数据目录 JSON；内置模板由 `src/core/default-template.ts` 提供并在启动时 ensure。  
+- 自定义模板存用户数据目录 JSON；内置模板由 `src/modules/diagnosis/default-template.ts` 提供并在启动时 ensure。
 - 预留 `remote` 适配器边界：未来服务端拉数输出与 `import` 相同的标准化行。
 
 ---
@@ -120,13 +122,11 @@
 ```text
 src/
   shared/     schema.ts, types.ts, import-limits.ts
-  core/       diagnose, evaluate-layer, map-action, build-reason,
-              normalize, map-headers, parse-table, default-template,
-              validate-template, funnel-insight, confidence
-  main/       index, preload, ipc, template-store, import-file, export-results
+  main/       index, preload, ipc, io/*, stores/*
+  modules/    diagnosis/*, creative/*, results/*
   renderer/   App, pages/Workbench|Templates, components/*, store/*
 tests/
-  core/       引擎与映射单测
+  modules/    diagnosis, creative, results 单元测试
   e2e/        acceptance-smoke（对照 PRD 验收）
 ```
 

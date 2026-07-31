@@ -1,5 +1,7 @@
 /** 应用偏好设置（本地持久化） */
 
+import { isUiSkinId, type UiSkinId } from './skins';
+
 export type SettingsResultsView = 'list' | 'board';
 
 export type AppSettings = {
@@ -19,6 +21,8 @@ export type AppSettings = {
   creativeMarket: 'na' | 'jpkr' | 'sea' | 'mena';
   /** 创意生成器默认品类 */
   creativeGenre: 'hypercasual' | 'casual' | 'midcore_slg' | 'hardcore';
+  /** UI 皮肤 */
+  uiSkin: UiSkinId;
 };
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -30,8 +34,13 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   creativeCount: 3,
   creativeMarket: 'sea',
   creativeGenre: 'casual',
+  uiSkin: 'aurora',
 };
 
 export function mergeAppSettings(partial?: Partial<AppSettings> | null): AppSettings {
-  return { ...DEFAULT_APP_SETTINGS, ...(partial ?? {}) };
+  const merged = { ...DEFAULT_APP_SETTINGS, ...(partial ?? {}) };
+  if (!isUiSkinId(merged.uiSkin)) {
+    merged.uiSkin = DEFAULT_APP_SETTINGS.uiSkin;
+  }
+  return merged;
 }

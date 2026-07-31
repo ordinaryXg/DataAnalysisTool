@@ -3,7 +3,7 @@ import { Alert, Button, Card, Col, Descriptions, Empty, Row, Space, Table, Tag, 
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useNavigate, useParams } from 'react-router-dom';
-import { confidenceTagColor, formatConfidenceScore } from '../../core/confidence';
+import { confidenceTagColor, formatConfidenceScore } from '../../modules/diagnosis';
 import { RATE_METRIC_KEYS, metricFieldLabel } from '../../shared/schema';
 import type { MetricEvidence, MetricKey, SnapshotRow } from '../../shared/types';
 import { ActionTag } from '../components/ActionTag';

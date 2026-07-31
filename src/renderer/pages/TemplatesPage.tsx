@@ -15,7 +15,7 @@ import {
   message,
 } from 'antd';
 import { PlusOutlined, SaveOutlined } from '@ant-design/icons';
-import { validateTemplate } from '../../core/validate-template';
+import { validateTemplate } from '../../modules/diagnosis';
 import {
   METRIC_FIELD_CATALOG,
   RATE_METRIC_KEYS,

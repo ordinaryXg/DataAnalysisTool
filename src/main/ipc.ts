@@ -1,16 +1,16 @@
 import { BrowserWindow, dialog, ipcMain, shell, app } from 'electron';
 import fs from 'fs';
 import path from 'path';
-import { diagnoseRows } from '../core/diagnose';
+import { diagnoseRows } from '../modules/diagnosis';
 import { assertImportFileAllowed } from '../shared/import-limits';
 import { mergeAppSettings, type AppSettings } from '../shared/settings';
 import type { DiagnosisResult, SnapshotRow, StrategyTemplate } from '../shared/types';
 import type { WorkbenchSession, WorkbenchSessionMeta } from '../shared/workbench';
-import { exportDiagnosisToXlsx } from './export-results';
-import { importFileBuffer, importFileFromPath } from './import-file';
-import { SettingsStore } from './settings-store';
-import { TemplateStore } from './template-store';
-import { WorkbenchStore } from './workbench-store';
+import { exportDiagnosisToXlsx } from './io/export-results';
+import { importFileBuffer, importFileFromPath } from './io/import-file';
+import { SettingsStore } from './stores/settings-store';
+import { TemplateStore } from './stores/template-store';
+import { WorkbenchStore } from './stores/workbench-store';
 
 const store = new TemplateStore();
 const workbenchStore = new WorkbenchStore();

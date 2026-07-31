@@ -24,7 +24,7 @@ import {
   generateCreativeScripts,
   type CreativeScriptDoc,
   type StoryboardBeat,
-} from '../../core/creative-generator';
+} from '../../modules/creative';
 import {
   AUDIENCE_LABELS,
   CREATIVE_MATRIX,
@@ -37,7 +37,7 @@ import {
   type CreativeGenre,
   type CreativeGesture,
   type CreativeMarket,
-} from '../../shared/creative-matrix';
+} from '../../modules/creative';
 
 const { Title, Text, Paragraph } = Typography;
 const { TextArea } = Input;
