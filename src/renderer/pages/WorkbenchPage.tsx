@@ -53,6 +53,8 @@ export const WorkbenchPage: React.FC = () => {
   const error = useAnalysisStore((s) => s.error);
   const actionFilter = useAnalysisStore((s) => s.actionFilter);
   const viewMode = useAnalysisStore((s) => s.viewMode);
+  const pageSize = useAnalysisStore((s) => s.pageSize);
+  const setPageSize = useAnalysisStore((s) => s.setPageSize);
   const workbenchName = useAnalysisStore((s) => s.workbenchName);
   const sourceFileName = useAnalysisStore((s) => s.sourceFileName);
   const setActiveTemplate = useAnalysisStore((s) => s.setActiveTemplate);
@@ -288,11 +290,16 @@ export const WorkbenchPage: React.FC = () => {
                 dataSource={filtered}
                 components={resizableTableComponents}
                 pagination={{
-                  pageSize: 20,
+                  pageSize,
                   showSizeChanger: true,
                   pageSizeOptions: [10, 20, 50, 100],
                   showTotal: (n) => `共 ${n} 条`,
                   position: ['bottomRight'],
+                  onShowSizeChange: (_page, size) => {
+                    if (size === 10 || size === 20 || size === 50 || size === 100) {
+                      setPageSize(size);
+                    }
+                  },
                 }}
                 scroll={{ x: Math.max(scrollX, 1200), y: tableScrollY }}
                 locale={{ emptyText: '暂无诊断结果' }}

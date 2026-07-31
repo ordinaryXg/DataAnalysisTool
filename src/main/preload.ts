@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { AppSettings } from '../shared/settings';
 import type { DiagnosisResult, SnapshotRow, StrategyTemplate } from '../shared/types';
 import type { WorkbenchSession, WorkbenchSessionMeta } from '../shared/workbench';
 
@@ -29,6 +30,14 @@ const api = {
   saveTemplate: (t: StrategyTemplate): Promise<void> => ipcRenderer.invoke('save-template', t),
   exportResults: (results: DiagnosisResult[]): Promise<string | null> =>
     ipcRenderer.invoke('export-results', results),
+  exportMarkdown: (content: string, defaultFileName?: string): Promise<string | null> =>
+    ipcRenderer.invoke('export-markdown', { content, defaultFileName }),
+  getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('get-settings'),
+  saveSettings: (settings: AppSettings): Promise<AppSettings> =>
+    ipcRenderer.invoke('save-settings', settings),
+  getAppInfo: (): Promise<{ name: string; version: string; userDataPath: string }> =>
+    ipcRenderer.invoke('get-app-info'),
+  openUserDataPath: (): Promise<string> => ipcRenderer.invoke('open-user-data-path'),
 
   listWorkbenches: (): Promise<WorkbenchSessionMeta[]> => ipcRenderer.invoke('list-workbenches'),
   getActiveWorkbenchId: (): Promise<string> => ipcRenderer.invoke('get-active-workbench-id'),

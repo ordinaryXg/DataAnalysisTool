@@ -1,6 +1,7 @@
 import { message } from 'antd';
 import { create } from 'zustand';
 import { assertImportFileAllowed } from '../../shared/import-limits';
+import type { AppSettings } from '../../shared/settings';
 import type { ActionCode, DiagnosisResult, SnapshotRow, StrategyTemplate } from '../../shared/types';
 import type { WorkbenchSession, WorkbenchSessionMeta } from '../../shared/workbench';
 
@@ -26,6 +27,7 @@ type AnalysisState = {
   error: string | null;
   actionFilter: ActionFilter;
   viewMode: ResultsViewMode;
+  pageSize: 10 | 20 | 50 | 100;
   bootstrap: () => Promise<void>;
   loadTemplates: () => Promise<void>;
   /** 模板页保存后同步到工作台下拉，并设为当前选用（有数据则重分析） */
@@ -40,6 +42,8 @@ type AnalysisState = {
   export: () => Promise<void>;
   setActionFilter: (filter: ActionFilter) => void;
   setViewMode: (mode: ResultsViewMode) => void;
+  setPageSize: (size: 10 | 20 | 50 | 100) => void;
+  applySettingsPrefs: (settings: AppSettings) => void;
   drillToListByAction: (action: ActionCode) => void;
 };
 
@@ -142,29 +146,49 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
   error: null,
   actionFilter: 'all',
   viewMode: 'list',
+  pageSize: 20,
 
   bootstrap: async () => {
     set({ loading: true, error: null });
     try {
-      const [templates, activeTemplateId, workbenches, activeWorkbenchId] = await Promise.all([
-        window.api.listTemplates(),
-        window.api.getActiveTemplateId(),
-        window.api.listWorkbenches(),
-        window.api.getActiveWorkbenchId(),
-      ]);
-      set({ templates, activeTemplateId, workbenches });
+      const [templates, activeTemplateId, workbenches, activeWorkbenchId, settings] =
+        await Promise.all([
+          window.api.listTemplates(),
+          window.api.getActiveTemplateId(),
+          window.api.listWorkbenches(),
+          window.api.getActiveWorkbenchId(),
+          window.api.getSettings(),
+        ]);
+      const preferredTemplate =
+        settings.defaultTemplateId && templates.some((t) => t.id === settings.defaultTemplateId)
+          ? settings.defaultTemplateId
+          : activeTemplateId;
+      set({
+        templates,
+        activeTemplateId: preferredTemplate,
+        workbenches,
+        viewMode: settings.defaultResultsView === 'board' ? 'board' : 'list',
+        pageSize: settings.defaultPageSize,
+      });
+      if (settings.defaultTemplateId && settings.defaultTemplateId !== activeTemplateId) {
+        await window.api.setActiveTemplateId(preferredTemplate);
+      }
       const id = activeWorkbenchId || workbenches[0]?.id;
       if (!id) {
         const created = await window.api.createWorkbench('工作台 1');
         applySessionToState(created, set, {
           workbenches: await window.api.listWorkbenches(),
-          activeTemplateId: created.templateId || activeTemplateId,
+          activeTemplateId: created.templateId || preferredTemplate,
+          viewMode: settings.defaultResultsView === 'board' ? 'board' : 'list',
+          pageSize: settings.defaultPageSize,
         });
         return;
       }
       const session = await window.api.getWorkbench(id);
       applySessionToState(session, set, {
-        activeTemplateId: session.templateId || activeTemplateId,
+        activeTemplateId: session.templateId || preferredTemplate,
+        viewMode: settings.defaultResultsView === 'board' ? 'board' : 'list',
+        pageSize: settings.defaultPageSize,
       });
     } catch (err) {
       const text = err instanceof Error ? err.message : String(err);
@@ -367,6 +391,17 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
 
   setActionFilter: (filter) => set({ actionFilter: filter }),
   setViewMode: (mode) => set({ viewMode: mode === 'board' ? 'board' : 'list' }),
+  setPageSize: (size) => set({ pageSize: size }),
+  applySettingsPrefs: (settings) => {
+    const patch: Partial<AnalysisState> = {
+      viewMode: settings.defaultResultsView === 'board' ? 'board' : 'list',
+      pageSize: settings.defaultPageSize,
+    };
+    if (settings.defaultTemplateId) {
+      patch.activeTemplateId = settings.defaultTemplateId;
+    }
+    set(patch);
+  },
   drillToListByAction: (action) =>
     set({
       actionFilter: action,

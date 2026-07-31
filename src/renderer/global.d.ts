@@ -1,3 +1,4 @@
+import type { AppSettings } from '../shared/settings';
 import type { DiagnosisResult, SnapshotRow, StrategyTemplate } from '../shared/types';
 import type { WorkbenchSession, WorkbenchSessionMeta } from '../shared/workbench';
 
@@ -28,6 +29,11 @@ declare global {
       setActiveTemplateId(id: string): Promise<void>;
       saveTemplate(t: StrategyTemplate): Promise<void>;
       exportResults(results: DiagnosisResult[]): Promise<string | null>;
+      exportMarkdown(content: string, defaultFileName?: string): Promise<string | null>;
+      getSettings(): Promise<AppSettings>;
+      saveSettings(settings: AppSettings): Promise<AppSettings>;
+      getAppInfo(): Promise<{ name: string; version: string; userDataPath: string }>;
+      openUserDataPath(): Promise<string>;
       listWorkbenches(): Promise<WorkbenchSessionMeta[]>;
       getActiveWorkbenchId(): Promise<string>;
       getWorkbench(id: string): Promise<WorkbenchSession>;

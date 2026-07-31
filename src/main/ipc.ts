@@ -1,17 +1,20 @@
-import { BrowserWindow, dialog, ipcMain } from 'electron';
+import { BrowserWindow, dialog, ipcMain, shell, app } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { diagnoseRows } from '../core/diagnose';
 import { assertImportFileAllowed } from '../shared/import-limits';
+import { mergeAppSettings, type AppSettings } from '../shared/settings';
 import type { DiagnosisResult, SnapshotRow, StrategyTemplate } from '../shared/types';
 import type { WorkbenchSession, WorkbenchSessionMeta } from '../shared/workbench';
 import { exportDiagnosisToXlsx } from './export-results';
 import { importFileBuffer, importFileFromPath } from './import-file';
+import { SettingsStore } from './settings-store';
 import { TemplateStore } from './template-store';
 import { WorkbenchStore } from './workbench-store';
 
 const store = new TemplateStore();
 const workbenchStore = new WorkbenchStore();
+const settingsStore = new SettingsStore();
 
 function getParentWindow(): BrowserWindow | undefined {
   return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
@@ -28,6 +31,33 @@ function toImportResponse(imported: ReturnType<typeof importFileFromPath>) {
 export function registerIpcHandlers(): void {
   store.ensureDefaults();
   workbenchStore.ensureDefaults(store.getActiveId());
+  settingsStore.load();
+
+  ipcMain.handle('get-settings', async (): Promise<AppSettings> => {
+    return settingsStore.get();
+  });
+
+  ipcMain.handle('save-settings', async (_event, next: AppSettings): Promise<AppSettings> => {
+    const saved = settingsStore.save(mergeAppSettings(next));
+    if (saved.defaultTemplateId && store.get(saved.defaultTemplateId)) {
+      store.setActiveId(saved.defaultTemplateId);
+    }
+    return saved;
+  });
+
+  ipcMain.handle('get-app-info', async () => {
+    return {
+      name: app.getName(),
+      version: app.getVersion(),
+      userDataPath: app.getPath('userData'),
+    };
+  });
+
+  ipcMain.handle('open-user-data-path', async (): Promise<string> => {
+    const dir = app.getPath('userData');
+    await shell.openPath(dir);
+    return dir;
+  });
 
   ipcMain.handle('import-file', async () => {
     const parent = getParentWindow();
@@ -128,6 +158,36 @@ export function registerIpcHandlers(): void {
 
       exportDiagnosisToXlsx(results, result.filePath);
       return result.filePath;
+    },
+  );
+
+  ipcMain.handle(
+    'export-markdown',
+    async (
+      _event,
+      payload: { content: string; defaultFileName?: string },
+    ): Promise<string | null> => {
+      const parent = getParentWindow();
+      const rawName = (payload.defaultFileName || '策划脚本').replace(/[<>:"/\\|?*]/g, '_');
+      const defaultPath = rawName.toLowerCase().endsWith('.md') ? rawName : `${rawName}.md`;
+      const saveOpts = {
+        title: '导出 Markdown 文档',
+        defaultPath,
+        filters: [{ name: 'Markdown', extensions: ['md'] }],
+      };
+      const result = parent
+        ? await dialog.showSaveDialog(parent, saveOpts)
+        : await dialog.showSaveDialog(saveOpts);
+
+      if (result.canceled || !result.filePath) {
+        return null;
+      }
+
+      const dest = result.filePath.toLowerCase().endsWith('.md')
+        ? result.filePath
+        : `${result.filePath}.md`;
+      fs.writeFileSync(dest, payload.content ?? '', 'utf8');
+      return dest;
     },
   );
 
