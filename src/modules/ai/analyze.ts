@@ -4,12 +4,14 @@ import {
   type AiAnalyzeItemResult,
   type AiReasoningEffort,
 } from '../../shared/ai';
-import { buildUserPrompt } from './build-prompt';
+import { buildPortfolioUserPrompt, buildUserPrompt } from './build-prompt';
 import { deepseekChatCompletion } from './deepseek-client';
 import { getSystemPrompt } from './prompts/roles';
 
-/** 单次请求硬上限，防止误点「全体」卡死 */
+/** 单次请求硬上限，防止误点「全体」卡死（仅 single 多条兼容路径） */
 export const AI_ANALYZE_HARD_MAX_ITEMS = 20;
+
+const PORTFOLIO_CREATIVE_LABEL = '整表组合分析';
 
 export type AnalyzeWithDeepSeekConfig = {
   apiKey: string;
@@ -33,7 +35,7 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** 单轮分析：对每条素材各调用一次 Chat Completions（无多轮历史） */
+/** 单轮分析：对每条素材各调用一次 Chat Completions（无多轮历史）；portfolio 整表一次调用 */
 export async function analyzeMaterialsWithDeepSeek(
   request: AiAnalyzeRequest,
   config: AnalyzeWithDeepSeekConfig,
@@ -45,10 +47,75 @@ export async function analyzeMaterialsWithDeepSeek(
     throw new Error('没有可分析的素材');
   }
 
+  const mode = request.mode ?? 'single';
+
+  if (mode === 'portfolio') {
+    config.onProgress?.({
+      current: 1,
+      total: 1,
+      creative: PORTFOLIO_CREATIVE_LABEL,
+      phase: 'start',
+    });
+    const system = getSystemPrompt(request.role, 'portfolio');
+    const user = buildPortfolioUserPrompt(request.results, {
+      templateName: request.templateName,
+    });
+    const timeoutMs =
+      config.timeoutMs ??
+      (config.reasoningEffort === 'max' ? 300_000 : 180_000);
+    try {
+      const completion = await deepseekChatCompletion(
+        [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+        {
+          apiKey: config.apiKey,
+          baseUrl: config.baseUrl,
+          model: config.model,
+          reasoningEffort: config.reasoningEffort,
+          timeoutMs,
+        },
+      );
+      config.onProgress?.({
+        current: 1,
+        total: 1,
+        creative: PORTFOLIO_CREATIVE_LABEL,
+        phase: 'done',
+      });
+      return {
+        role: request.role,
+        model: completion.model,
+        items: [
+          {
+            index: 0,
+            creative: PORTFOLIO_CREATIVE_LABEL,
+            text: completion.text,
+            reasoningContent: completion.reasoningContent,
+          },
+        ],
+      };
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      config.onProgress?.({
+        current: 1,
+        total: 1,
+        creative: PORTFOLIO_CREATIVE_LABEL,
+        phase: 'error',
+        error,
+      });
+      return {
+        role: request.role,
+        model: config.model,
+        items: [{ index: 0, creative: PORTFOLIO_CREATIVE_LABEL, text: '', error }],
+      };
+    }
+  }
+
   const slice = request.results.slice(0, AI_ANALYZE_HARD_MAX_ITEMS);
   const truncated = request.results.length > slice.length;
 
-  const system = getSystemPrompt(request.role);
+  const system = getSystemPrompt(request.role, 'single');
   const items: AiAnalyzeItemResult[] = [];
   const pauseMs = config.pauseMs ?? 300;
   const timeoutMs =
