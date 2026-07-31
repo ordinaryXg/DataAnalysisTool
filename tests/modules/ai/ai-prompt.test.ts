@@ -1,4 +1,8 @@
-import { buildUserPrompt } from '../../../src/modules/ai/build-prompt';
+import {
+  buildPortfolioUserPrompt,
+  buildUserPrompt,
+  PORTFOLIO_DETAIL_MAX,
+} from '../../../src/modules/ai/build-prompt';
 import { getSystemPrompt } from '../../../src/modules/ai/prompts/roles';
 import { mergeAppSettings } from '../../../src/shared/settings';
 import type { DiagnosisResult } from '../../../src/shared/types';
@@ -57,6 +61,33 @@ describe('ai prompts & settings', () => {
     expect(text).toContain('默认模板');
     expect(text).toContain('广告花费');
     expect(text).toContain('规则证据');
+  });
+
+  it('portfolio prompt includes distribution and all creatives when small', () => {
+    const a = { ...sampleResult, action: 'scale_up' as const, actionLabel: '加投', row: { ...sampleResult.row, creative: 'A', spend: 100 } };
+    const b = { ...sampleResult, action: 'pause' as const, actionLabel: '停投', row: { ...sampleResult.row, creative: 'B', spend: 50 } };
+    const text = buildPortfolioUserPrompt([a, b], { templateName: 'SLG' });
+    expect(text).toContain('整表组合分析');
+    expect(text).toContain('全量行数：');
+    expect(text).toContain('加投');
+    expect(text).toContain('停投');
+    expect(text).toContain('A');
+    expect(text).toContain('B');
+    expect(text).toContain('SLG');
+    expect(text).not.toContain('已抽样');
+  });
+
+  it('portfolio prompt samples detail but keeps full count in stats', () => {
+    const many = Array.from({ length: PORTFOLIO_DETAIL_MAX + 5 }, (_, i) => ({
+      ...sampleResult,
+      action: (i % 2 === 0 ? 'watch' : 'pause') as DiagnosisResult['action'],
+      actionLabel: i % 2 === 0 ? '观察' : '停投',
+      row: { ...sampleResult.row, creative: `c-${i}`, spend: 1000 - i },
+    }));
+    const text = buildPortfolioUserPrompt(many);
+    expect(text).toContain(`全量行数：${many.length}`);
+    expect(text).toMatch(/已抽样/);
+    expect(text).toContain('c-0'); // 高花费优先
   });
 
   it('defaults AI settings to DeepSeek flash + high thinking', () => {

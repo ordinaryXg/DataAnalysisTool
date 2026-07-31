@@ -25,12 +25,17 @@ export const AI_ROLE_OPTIONS: { value: AiRoleId; label: string; desc: string }[]
 export const DEEPSEEK_DEFAULT_BASE_URL = 'https://api.deepseek.com';
 export const DEEPSEEK_DEFAULT_MODEL = 'deepseek-v4-flash';
 
+/** 分析模式：单条 vs 整表组合 */
+export type AiAnalyzeMode = 'single' | 'portfolio';
+
 export type AiAnalyzeRequest = {
   /** 一条或多条诊断结果；批量时按序分析 */
   results: DiagnosisResult[];
   role: AiRoleId;
   /** 当前策略模板名，可选上下文 */
   templateName?: string;
+  /** 默认 single；全体分析传 portfolio */
+  mode?: AiAnalyzeMode;
 };
 
 export type AiAnalyzeItemResult = {
