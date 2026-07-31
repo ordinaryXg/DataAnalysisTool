@@ -1,7 +1,9 @@
 import { BrowserWindow, dialog, ipcMain, shell, app } from 'electron';
 import fs from 'fs';
 import path from 'path';
+import { analyzeMaterialsWithDeepSeek } from '../modules/ai';
 import { diagnoseRows } from '../modules/diagnosis';
+import type { AiAnalyzeRequest, AiAnalyzeResponse } from '../shared/ai';
 import { assertImportFileAllowed } from '../shared/import-limits';
 import { mergeAppSettings, type AppSettings } from '../shared/settings';
 import type { DiagnosisResult, SnapshotRow, StrategyTemplate } from '../shared/types';
@@ -239,6 +241,25 @@ export function registerIpcHandlers(): void {
     'rename-workbench',
     async (_event, id: string, name: string): Promise<WorkbenchSession> => {
       return workbenchStore.rename(id, name);
+    },
+  );
+
+  ipcMain.handle(
+    'ai-analyze',
+    async (_event, request: AiAnalyzeRequest): Promise<AiAnalyzeResponse> => {
+      const settings = settingsStore.get();
+      if (settings.aiProvider !== 'deepseek') {
+        throw new Error('当前仅支持 DeepSeek 接口');
+      }
+      if (!request?.results?.length) {
+        throw new Error('没有可分析的素材');
+      }
+      return analyzeMaterialsWithDeepSeek(request, {
+        apiKey: settings.aiApiKey,
+        baseUrl: settings.aiBaseUrl,
+        model: settings.aiModel,
+        reasoningEffort: settings.aiReasoningEffort,
+      });
     },
   );
 }

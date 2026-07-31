@@ -1,5 +1,14 @@
 /** 应用偏好设置（本地持久化） */
 
+import {
+  DEEPSEEK_DEFAULT_BASE_URL,
+  DEEPSEEK_DEFAULT_MODEL,
+  isAiReasoningEffort,
+  isAiRoleId,
+  type AiProvider,
+  type AiReasoningEffort,
+  type AiRoleId,
+} from './ai';
 import { isUiSkinId, type UiSkinId } from './skins';
 
 export type SettingsResultsView = 'list' | 'board';
@@ -23,6 +32,18 @@ export type AppSettings = {
   creativeGenre: 'hypercasual' | 'casual' | 'midcore_slg' | 'hardcore';
   /** UI 皮肤 */
   uiSkin: UiSkinId;
+  /** AI 服务商（目前仅 deepseek） */
+  aiProvider: AiProvider;
+  /** DeepSeek API Key（仅本机存储） */
+  aiApiKey: string;
+  /** API Base URL */
+  aiBaseUrl: string;
+  /** 模型 id，默认 deepseek-v4-pro */
+  aiModel: string;
+  /** 思考强度，默认 max（MAX 多思考） */
+  aiReasoningEffort: AiReasoningEffort;
+  /** 工作台默认分析角色 */
+  aiDefaultRole: AiRoleId;
 };
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -35,12 +56,36 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   creativeMarket: 'sea',
   creativeGenre: 'casual',
   uiSkin: 'aurora',
+  aiProvider: 'deepseek',
+  aiApiKey: '',
+  aiBaseUrl: DEEPSEEK_DEFAULT_BASE_URL,
+  aiModel: DEEPSEEK_DEFAULT_MODEL,
+  aiReasoningEffort: 'max',
+  aiDefaultRole: 'ua_placement',
 };
 
 export function mergeAppSettings(partial?: Partial<AppSettings> | null): AppSettings {
   const merged = { ...DEFAULT_APP_SETTINGS, ...(partial ?? {}) };
   if (!isUiSkinId(merged.uiSkin)) {
     merged.uiSkin = DEFAULT_APP_SETTINGS.uiSkin;
+  }
+  if (merged.aiProvider !== 'deepseek') {
+    merged.aiProvider = 'deepseek';
+  }
+  if (!merged.aiBaseUrl?.trim()) {
+    merged.aiBaseUrl = DEEPSEEK_DEFAULT_BASE_URL;
+  }
+  if (!merged.aiModel?.trim()) {
+    merged.aiModel = DEEPSEEK_DEFAULT_MODEL;
+  }
+  if (!isAiReasoningEffort(merged.aiReasoningEffort)) {
+    merged.aiReasoningEffort = DEFAULT_APP_SETTINGS.aiReasoningEffort;
+  }
+  if (!isAiRoleId(merged.aiDefaultRole)) {
+    merged.aiDefaultRole = DEFAULT_APP_SETTINGS.aiDefaultRole;
+  }
+  if (typeof merged.aiApiKey !== 'string') {
+    merged.aiApiKey = '';
   }
   return merged;
 }

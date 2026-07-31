@@ -1,0 +1,61 @@
+import type { DiagnosisResult } from './types';
+
+/** 当前仅接入 DeepSeek */
+export type AiProvider = 'deepseek';
+
+/** 职能角色：单轮分析，无多轮对话 */
+export type AiRoleId = 'ua_placement' | 'creative_planner';
+
+/** DeepSeek V4 思考强度；产品默认 MAX */
+export type AiReasoningEffort = 'high' | 'max';
+
+export const AI_ROLE_OPTIONS: { value: AiRoleId; label: string; desc: string }[] = [
+  {
+    value: 'ua_placement',
+    label: '发行投放',
+    desc: '从买量与投放效率视角给出汰换与预算建议',
+  },
+  {
+    value: 'creative_planner',
+    label: '创意策划',
+    desc: '从创意表现与脚本迭代视角给出改版方向',
+  },
+];
+
+export const DEEPSEEK_DEFAULT_BASE_URL = 'https://api.deepseek.com';
+export const DEEPSEEK_DEFAULT_MODEL = 'deepseek-v4-pro';
+
+export type AiAnalyzeRequest = {
+  /** 一条或多条诊断结果；批量时按序分析 */
+  results: DiagnosisResult[];
+  role: AiRoleId;
+  /** 当前策略模板名，可选上下文 */
+  templateName?: string;
+};
+
+export type AiAnalyzeItemResult = {
+  index: number;
+  creative?: string;
+  project?: string;
+  channel?: string;
+  platform?: string;
+  /** 模型最终回复 */
+  text: string;
+  /** 思考链（若接口返回） */
+  reasoningContent?: string;
+  error?: string;
+};
+
+export type AiAnalyzeResponse = {
+  role: AiRoleId;
+  model: string;
+  items: AiAnalyzeItemResult[];
+};
+
+export function isAiRoleId(v: unknown): v is AiRoleId {
+  return v === 'ua_placement' || v === 'creative_planner';
+}
+
+export function isAiReasoningEffort(v: unknown): v is AiReasoningEffort {
+  return v === 'high' || v === 'max';
+}

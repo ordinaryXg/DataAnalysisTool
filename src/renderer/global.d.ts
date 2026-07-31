@@ -1,3 +1,4 @@
+import type { AiAnalyzeRequest, AiAnalyzeResponse } from '../shared/ai';
 import type { AppSettings } from '../shared/settings';
 import type { DiagnosisResult, SnapshotRow, StrategyTemplate } from '../shared/types';
 import type { WorkbenchSession, WorkbenchSessionMeta } from '../shared/workbench';
@@ -51,6 +52,7 @@ declare global {
         name?: string;
       }): Promise<WorkbenchSession>;
       renameWorkbench(id: string, name: string): Promise<WorkbenchSession>;
+      aiAnalyze(request: AiAnalyzeRequest): Promise<AiAnalyzeResponse>;
     };
   }
 }

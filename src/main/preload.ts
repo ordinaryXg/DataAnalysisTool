@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { AiAnalyzeRequest, AiAnalyzeResponse } from '../shared/ai';
 import type { AppSettings } from '../shared/settings';
 import type { DiagnosisResult, SnapshotRow, StrategyTemplate } from '../shared/types';
 import type { WorkbenchSession, WorkbenchSessionMeta } from '../shared/workbench';
@@ -60,6 +61,8 @@ const api = {
   }): Promise<WorkbenchSession> => ipcRenderer.invoke('save-workbench-data', payload),
   renameWorkbench: (id: string, name: string): Promise<WorkbenchSession> =>
     ipcRenderer.invoke('rename-workbench', id, name),
+  aiAnalyze: (request: AiAnalyzeRequest): Promise<AiAnalyzeResponse> =>
+    ipcRenderer.invoke('ai-analyze', request),
 };
 
 contextBridge.exposeInMainWorld('api', api);

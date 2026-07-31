@@ -12,6 +12,11 @@ import {
 } from 'antd';
 import { FolderOpenOutlined, SaveOutlined } from '@ant-design/icons';
 import {
+  AI_ROLE_OPTIONS,
+  DEEPSEEK_DEFAULT_BASE_URL,
+  DEEPSEEK_DEFAULT_MODEL,
+} from '../../shared/ai';
+import {
   DEFAULT_APP_SETTINGS,
   mergeAppSettings,
   type AppSettings,
@@ -39,10 +44,9 @@ function dispatchSkinChange(skin: UiSkinId) {
 
 /**
  * 设置页内容结构（产品设计）：
- * 1. 工作台默认 — 默认模板 / 结果视图 / 分页
- * 2. 创意生成器默认 — 矩阵坐标与生成参数
- * 3. 数据与存储 — 本地目录、打开目录
- * 4. 关于 — 版本与产品说明
+ * 1. 皮肤 / 工作台 / 创意生成器默认
+ * 2. AI 接口（DeepSeek）
+ * 3. 数据与存储 / 关于
  */
 export const SettingsPage: React.FC = () => {
   const templates = useAnalysisStore((s) => s.templates);
@@ -109,7 +113,7 @@ export const SettingsPage: React.FC = () => {
           <Title level={3} style={{ margin: 0 }}>
             设置
           </Title>
-          <Text type="secondary">工作台、创意生成器默认项与本地数据</Text>
+          <Text type="secondary">工作台、创意生成器、AI 接口与本地数据</Text>
         </div>
         <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={() => void onSave()}>
           保存设置
@@ -223,6 +227,66 @@ export const SettingsPage: React.FC = () => {
           </Space>
         </Card>
 
+        <Card size="small" title="AI 接口（DeepSeek）" className="cg-card">
+          <Paragraph type="secondary" style={{ marginTop: 0 }}>
+            密钥仅保存在本机。工作台「AI 分析」为单轮调用，默认使用 MAX 多思考模式（
+            <Text code>reasoning_effort=max</Text>）。
+          </Paragraph>
+          <Form.Item name="aiProvider" label="服务商">
+            <Select disabled options={[{ value: 'deepseek', label: 'DeepSeek' }]} />
+          </Form.Item>
+          <Form.Item
+            name="aiApiKey"
+            label="API Key"
+            extra="在 platform.deepseek.com 申请；留空则无法发起分析"
+          >
+            <Input.Password placeholder="sk-…" autoComplete="off" />
+          </Form.Item>
+          <Form.Item
+            name="aiBaseUrl"
+            label="Base URL"
+            rules={[{ required: true, message: '请填写 Base URL' }]}
+          >
+            <Input placeholder={DEEPSEEK_DEFAULT_BASE_URL} />
+          </Form.Item>
+          <Space size="large" wrap style={{ width: '100%' }}>
+            <Form.Item
+              name="aiModel"
+              label="模型"
+              style={{ minWidth: 220 }}
+              rules={[{ required: true, message: '请选择模型' }]}
+            >
+              <Select
+                options={[
+                  { value: DEEPSEEK_DEFAULT_MODEL, label: 'deepseek-v4-pro（推荐）' },
+                  { value: 'deepseek-v4-flash', label: 'deepseek-v4-flash' },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item
+              name="aiReasoningEffort"
+              label="思考模式"
+              style={{ minWidth: 180 }}
+              rules={[{ required: true }]}
+            >
+              <Select
+                options={[
+                  { value: 'max', label: 'MAX 多思考（默认）' },
+                  { value: 'high', label: 'High 思考' },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item name="aiDefaultRole" label="默认分析角色" style={{ minWidth: 180 }}>
+              <Select
+                options={AI_ROLE_OPTIONS.map((o) => ({
+                  value: o.value,
+                  label: o.label,
+                }))}
+              />
+            </Form.Item>
+          </Space>
+        </Card>
+
         <Card size="small" title="数据与存储" className="cg-card">
           <Paragraph type="secondary" style={{ marginTop: 0 }}>
             工作台、策略模板、设置均保存在本机用户目录，不上传云端。
@@ -246,7 +310,7 @@ export const SettingsPage: React.FC = () => {
           </Paragraph>
           <Divider style={{ margin: '12px 0' }} />
           <Paragraph type="secondary" style={{ marginBottom: 0 }}>
-            设置项说明：工作台默认影响分析习惯；创意生成器默认影响灵感入口；数据目录用于备份或清理本地缓存。
+            设置项说明：工作台默认影响分析习惯；创意生成器默认影响灵感入口；AI 接口用于素材单轮分析；数据目录用于备份或清理本地缓存。
           </Paragraph>
         </Card>
       </Form>

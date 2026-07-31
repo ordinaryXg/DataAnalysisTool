@@ -1,12 +1,18 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
-import { EyeOutlined } from '@ant-design/icons';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Button, Segmented, Select, Space, Table, Tag, Typography, message } from 'antd';
+import { EyeOutlined, RobotOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useNavigate } from 'react-router-dom';
 import { confidenceTagColor, formatConfidenceScore } from '../../modules/diagnosis';
+import {
+  AI_ROLE_OPTIONS,
+  type AiAnalyzeResponse,
+  type AiRoleId,
+} from '../../shared/ai';
 import { ACTION_LABELS } from '../../shared/schema';
 import type { ActionCode, DiagnosisResult } from '../../shared/types';
 import { ActionTag } from '../components/ActionTag';
+import { AiAnalysisModal } from '../components/AiAnalysisModal';
 import { ImportDropZone } from '../components/ImportDropZone';
 import { ResultChartDashboard } from '../components/ResultChartDashboard';
 import { resizableTableComponents, useResizableColumns } from '../components/useResizableColumns';
@@ -66,6 +72,56 @@ export const WorkbenchPage: React.FC = () => {
   const setActionFilter = useAnalysisStore((s) => s.setActionFilter);
   const setViewMode = useAnalysisStore((s) => s.setViewMode);
   const drillToListByAction = useAnalysisStore((s) => s.drillToListByAction);
+
+  const [aiRole, setAiRole] = useState<AiRoleId>('ua_placement');
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiResponse, setAiResponse] = useState<AiAnalyzeResponse | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const settings = await window.api.getSettings();
+        if (settings.aiDefaultRole) setAiRole(settings.aiDefaultRole);
+      } catch {
+        /* ignore */
+      }
+    })();
+  }, []);
+
+  const runAiAnalyze = useCallback(
+    async (targets: DiagnosisResult[]) => {
+      if (!targets.length) {
+        message.warning('没有可分析的素材');
+        return;
+      }
+      const templateName = templates.find((t) => t.id === activeTemplateId)?.name;
+      setAiOpen(true);
+      setAiLoading(true);
+      setAiError(null);
+      setAiResponse(null);
+      try {
+        const res = await window.api.aiAnalyze({
+          results: targets,
+          role: aiRole,
+          templateName,
+        });
+        setAiResponse(res);
+        const failed = res.items.filter((i) => i.error).length;
+        if (failed === res.items.length) {
+          setAiError(res.items[0]?.error ?? '全部分析失败');
+        } else if (failed > 0) {
+          message.warning(`${failed} 条分析失败，其余已完成`);
+        }
+      } catch (err) {
+        setAiError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setAiLoading(false);
+      }
+    },
+    [activeTemplateId, aiRole, templates],
+  );
 
   const baseColumns: ColumnsType<DiagnosisResult> = useMemo(
     () => [
@@ -131,25 +187,36 @@ export const WorkbenchPage: React.FC = () => {
       {
         title: '操作',
         key: 'ops',
-        width: 88,
+        width: 168,
         fixed: 'right',
         render: (_: unknown, record) => {
           const idx = results.indexOf(record);
           return (
-            <Button
-              type="link"
-              size="small"
-              icon={<EyeOutlined />}
-              disabled={idx < 0}
-              onClick={() => navigate(`/detail/${idx}`)}
-            >
-              详情
-            </Button>
+            <Space size={0}>
+              <Button
+                type="link"
+                size="small"
+                icon={<EyeOutlined />}
+                disabled={idx < 0}
+                onClick={() => navigate(`/detail/${idx}`)}
+              >
+                详情
+              </Button>
+              <Button
+                type="link"
+                size="small"
+                icon={<RobotOutlined />}
+                disabled={idx < 0 || aiLoading}
+                onClick={() => void runAiAnalyze([record])}
+              >
+                AI分析
+              </Button>
+            </Space>
           );
         },
       },
     ],
-    [navigate, results],
+    [aiLoading, navigate, results, runAiAnalyze],
   );
 
   const { columns, scrollX } = useResizableColumns(baseColumns);
@@ -165,7 +232,6 @@ export const WorkbenchPage: React.FC = () => {
     const el = resultsRef.current;
     if (!el) return;
     const update = () => {
-      // 预留表头 + 底部分页 + 横向滚动条，避免把「下一页 / 左右滑动」裁切掉
       const reserved = 120;
       const h = Math.max(160, Math.floor(el.clientHeight - reserved));
       setTableScrollY(h);
@@ -240,6 +306,35 @@ export const WorkbenchPage: React.FC = () => {
           ) : null}
         </Space>
 
+        {!isEmpty && safeViewMode === 'list' ? (
+          <Space wrap style={{ marginTop: 4 }}>
+            <Select
+              style={{ minWidth: 160 }}
+              value={aiRole}
+              disabled={aiLoading}
+              options={AI_ROLE_OPTIONS.map((o) => ({
+                value: o.value,
+                label: o.label,
+                title: o.desc,
+              }))}
+              onChange={setAiRole}
+              popupMatchSelectWidth={false}
+            />
+            <Button
+              type="primary"
+              icon={<RobotOutlined />}
+              loading={aiLoading}
+              disabled={results.length === 0}
+              onClick={() => void runAiAnalyze(results)}
+            >
+              全体AI分析
+            </Button>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              单轮 · DeepSeek · 角色可切换
+            </Text>
+          </Space>
+        ) : null}
+
         {!isEmpty ? (
           <div className="workbench-view-switch">
             <span className="workbench-view-switch-label">结果视图</span>
@@ -304,6 +399,17 @@ export const WorkbenchPage: React.FC = () => {
           )}
         </div>
       ) : null}
+
+      <AiAnalysisModal
+        open={aiOpen}
+        loading={aiLoading}
+        role={aiRole}
+        response={aiResponse}
+        error={aiError}
+        onClose={() => {
+          if (!aiLoading) setAiOpen(false);
+        }}
+      />
     </div>
   );
 };
