@@ -365,8 +365,8 @@ export const WorkbenchPage: React.FC = () => {
               type="primary"
               icon={<RobotOutlined />}
               loading={aiLoading}
-              disabled={results.length === 0}
-              onClick={() => void runAiAnalyze(results, 'portfolio')}
+              disabled={filtered.length === 0}
+              onClick={() => void runAiAnalyze(filtered, 'portfolio')}
             >
               全体AI分析
             </Button>
