@@ -52,7 +52,7 @@ npm test -- tests/e2e/acceptance-smoke.test.ts
 
 比率列支持百分数或小数；导入时会规范化。部分行缺指标不阻断整表，行级降级为观察/无法诊断等。
 
-分析结果支持 **列表模式**（列宽可拖）与 **看板模式**（按动作分列）。
+分析结果支持 **列表**（含详情页）与 **看板**（图表组合）。
 
 ## 内置策略模板
 
@@ -68,8 +68,17 @@ npm test -- tests/e2e/acceptance-smoke.test.ts
 
 ## 文档
 
+| 文档 | 说明 |
+|------|------|
+| [产品 PRD](docs/PRD.md) | 需求、范围、验收与路线图 |
+| [架构 ADR](docs/ADR.md) | 技术决策、模块边界与代码地图 |
+| [用户手册](docs/user-manual.md) | 安装、导入、结果解读与模板使用 |
+
+历史设计稿与实现计划（superpowers）：
+
 - [产品设计](docs/superpowers/specs/2026-07-30-creative-placement-diagnosis-design.md)
 - [工作台体验增强](docs/superpowers/specs/2026-07-30-workbench-ux-enhancement-design.md)
+- [结果多视图看板](docs/superpowers/specs/2026-07-31-results-dashboard-views-design.md)
 - [实现计划](docs/superpowers/plans/2026-07-30-creative-placement-diagnosis.md)
 
 ## 非目标（MVP）

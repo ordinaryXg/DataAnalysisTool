@@ -1,9 +1,11 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { DiagnosisResult, SnapshotRow, StrategyTemplate } from '../shared/types';
+import type { WorkbenchSession, WorkbenchSessionMeta } from '../shared/workbench';
 
 export type ImportFileSuccess = {
   rows: SnapshotRow[];
   warnings: string[];
+  sourceFileName?: string;
 };
 
 export type ImportFileNeedMapping = {
@@ -27,6 +29,28 @@ const api = {
   saveTemplate: (t: StrategyTemplate): Promise<void> => ipcRenderer.invoke('save-template', t),
   exportResults: (results: DiagnosisResult[]): Promise<string | null> =>
     ipcRenderer.invoke('export-results', results),
+
+  listWorkbenches: (): Promise<WorkbenchSessionMeta[]> => ipcRenderer.invoke('list-workbenches'),
+  getActiveWorkbenchId: (): Promise<string> => ipcRenderer.invoke('get-active-workbench-id'),
+  getWorkbench: (id: string): Promise<WorkbenchSession> => ipcRenderer.invoke('get-workbench', id),
+  createWorkbench: (name?: string): Promise<WorkbenchSession> =>
+    ipcRenderer.invoke('create-workbench', name),
+  deleteWorkbench: (
+    id: string,
+  ): Promise<{ activeId: string; sessions: WorkbenchSessionMeta[] }> =>
+    ipcRenderer.invoke('delete-workbench', id),
+  setActiveWorkbenchId: (id: string): Promise<void> =>
+    ipcRenderer.invoke('set-active-workbench-id', id),
+  saveWorkbenchData: (payload: {
+    id: string;
+    rows: SnapshotRow[];
+    results: DiagnosisResult[];
+    sourceFileName?: string;
+    templateId?: string;
+    name?: string;
+  }): Promise<WorkbenchSession> => ipcRenderer.invoke('save-workbench-data', payload),
+  renameWorkbench: (id: string, name: string): Promise<WorkbenchSession> =>
+    ipcRenderer.invoke('rename-workbench', id, name),
 };
 
 contextBridge.exposeInMainWorld('api', api);

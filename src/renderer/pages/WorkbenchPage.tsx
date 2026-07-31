@@ -1,19 +1,20 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
-import type { ColumnsType, TableProps } from 'antd/es/table';
-import { CONFIDENCE_LABELS } from '../../core/confidence';
+import { EyeOutlined } from '@ant-design/icons';
+import type { ColumnsType } from 'antd/es/table';
+import { useNavigate } from 'react-router-dom';
+import { confidenceTagColor, formatConfidenceScore } from '../../core/confidence';
 import { ACTION_LABELS } from '../../shared/schema';
-import type {
-  ActionCode,
-  ConfidenceLevel,
-  DiagnosisResult,
-  MetricEvidence,
-} from '../../shared/types';
+import type { ActionCode, DiagnosisResult } from '../../shared/types';
 import { ActionTag } from '../components/ActionTag';
 import { ImportDropZone } from '../components/ImportDropZone';
-import { ResultKanban } from '../components/ResultKanban';
+import { ResultChartDashboard } from '../components/ResultChartDashboard';
 import { resizableTableComponents, useResizableColumns } from '../components/useResizableColumns';
-import { useAnalysisStore, type ActionFilter } from '../store/analysis-store';
+import {
+  useAnalysisStore,
+  type ActionFilter,
+  type ResultsViewMode,
+} from '../store/analysis-store';
 
 const { Title, Text } = Typography;
 
@@ -25,24 +26,9 @@ const ACTION_FILTER_OPTIONS: { value: ActionFilter; label: string }[] = [
   })),
 ];
 
-function formatActual(ev: MetricEvidence): string {
-  if (ev.actual == null) return '缺失';
-  return String(ev.actual);
-}
-
-function VerdictTag({ passed }: { passed: boolean | null }) {
-  if (passed === true) return <Tag color="success">达标</Tag>;
-  if (passed === false) return <Tag color="error">未达标</Tag>;
-  return <Tag color="warning">缺失</Tag>;
-}
-
-function ConfidenceTag({ level, score }: { level: ConfidenceLevel; score: number }) {
-  const color = level === 'high' ? 'success' : level === 'medium' ? 'warning' : 'error';
-  return (
-    <Tag color={color}>
-      {CONFIDENCE_LABELS[level]} {score}
-    </Tag>
-  );
+function ConfidenceTag({ score }: { score: number }) {
+  const n = formatConfidenceScore(score);
+  return <Tag color={confidenceTagColor(n)}>{n}</Tag>;
 }
 
 function FunnelTag({ label, code }: { label: string; code: string }) {
@@ -57,148 +43,162 @@ function FunnelTag({ label, code }: { label: string; code: string }) {
   return <Tag color={color}>{label}</Tag>;
 }
 
-const baseColumns: ColumnsType<DiagnosisResult> = [
-  {
-    title: '素材',
-    dataIndex: ['row', 'creative'],
-    key: 'creative',
-    ellipsis: true,
-    width: 200,
-    render: (v: string | undefined) => v ?? '—',
-  },
-  {
-    title: '项目',
-    dataIndex: ['row', 'project'],
-    key: 'project',
-    width: 110,
-    render: (v: string | undefined) => v ?? '—',
-  },
-  {
-    title: '渠道',
-    dataIndex: ['row', 'channel'],
-    key: 'channel',
-    width: 120,
-    render: (v: string | undefined) => v ?? '—',
-  },
-  {
-    title: '平台',
-    dataIndex: ['row', 'platform'],
-    key: 'platform',
-    width: 90,
-    render: (v: string | undefined) => v ?? '—',
-  },
-  {
-    title: '动作',
-    dataIndex: 'action',
-    key: 'action',
-    width: 100,
-    render: (action: ActionCode, record) => (
-      <ActionTag action={action} label={record.actionLabel} />
-    ),
-  },
-  {
-    title: '置信度',
-    key: 'confidence',
-    width: 100,
-    render: (_: unknown, r) => (
-      <ConfidenceTag level={r.confidenceLevel} score={r.confidence} />
-    ),
-  },
-  {
-    title: '漏斗',
-    key: 'funnel',
-    width: 110,
-    render: (_: unknown, r) => (
-      <FunnelTag label={r.funnelInsightLabel} code={r.funnelInsight} />
-    ),
-  },
-  {
-    title: '理由',
-    dataIndex: 'reason',
-    key: 'reason',
-    ellipsis: true,
-    width: 280,
-  },
-];
-
-const evidenceColumns: ColumnsType<MetricEvidence> = [
-  { title: '指标', dataIndex: 'metric', key: 'metric', width: 120 },
-  {
-    title: '实际值',
-    dataIndex: 'actual',
-    key: 'actual',
-    width: 100,
-    render: (_: unknown, ev) => formatActual(ev),
-  },
-  {
-    title: '条件',
-    key: 'threshold',
-    width: 120,
-    render: (_: unknown, ev) => `${ev.op} ${ev.threshold}`,
-  },
-  {
-    title: '判定',
-    dataIndex: 'passed',
-    key: 'passed',
-    width: 100,
-    render: (passed: boolean | null) => <VerdictTag passed={passed} />,
-  },
-];
-
-const expandedRowRender: TableProps<DiagnosisResult>['expandable'] = {
-  expandedRowRender: (record) =>
-    record.evidence.length === 0 ? (
-      <Text type="secondary">无关键指标证据</Text>
-    ) : (
-      <Table
-        size="small"
-        pagination={false}
-        rowKey={(ev) => `${ev.metric}-${ev.op}-${ev.threshold}`}
-        columns={evidenceColumns}
-        dataSource={record.evidence}
-      />
-    ),
-  rowExpandable: () => true,
-};
-
 export const WorkbenchPage: React.FC = () => {
+  const navigate = useNavigate();
   const templates = useAnalysisStore((s) => s.templates);
   const activeTemplateId = useAnalysisStore((s) => s.activeTemplateId);
   const results = useAnalysisStore((s) => s.results);
+  const rows = useAnalysisStore((s) => s.rows);
   const loading = useAnalysisStore((s) => s.loading);
   const error = useAnalysisStore((s) => s.error);
   const actionFilter = useAnalysisStore((s) => s.actionFilter);
   const viewMode = useAnalysisStore((s) => s.viewMode);
-  const loadTemplates = useAnalysisStore((s) => s.loadTemplates);
+  const workbenchName = useAnalysisStore((s) => s.workbenchName);
+  const sourceFileName = useAnalysisStore((s) => s.sourceFileName);
   const setActiveTemplate = useAnalysisStore((s) => s.setActiveTemplate);
+  const loadTemplates = useAnalysisStore((s) => s.loadTemplates);
   const importAndAnalyze = useAnalysisStore((s) => s.importAndAnalyze);
   const importDroppedFile = useAnalysisStore((s) => s.importDroppedFile);
   const reAnalyze = useAnalysisStore((s) => s.reAnalyze);
   const exportResults = useAnalysisStore((s) => s.export);
   const setActionFilter = useAnalysisStore((s) => s.setActionFilter);
   const setViewMode = useAnalysisStore((s) => s.setViewMode);
+  const drillToListByAction = useAnalysisStore((s) => s.drillToListByAction);
+
+  const baseColumns: ColumnsType<DiagnosisResult> = useMemo(
+    () => [
+      {
+        title: '素材',
+        dataIndex: ['row', 'creative'],
+        key: 'creative',
+        ellipsis: true,
+        width: 200,
+        render: (v: string | undefined) => v ?? '—',
+      },
+      {
+        title: '项目',
+        dataIndex: ['row', 'project'],
+        key: 'project',
+        width: 110,
+        render: (v: string | undefined) => v ?? '—',
+      },
+      {
+        title: '渠道',
+        dataIndex: ['row', 'channel'],
+        key: 'channel',
+        width: 120,
+        render: (v: string | undefined) => v ?? '—',
+      },
+      {
+        title: '平台',
+        dataIndex: ['row', 'platform'],
+        key: 'platform',
+        width: 90,
+        render: (v: string | undefined) => v ?? '—',
+      },
+      {
+        title: '动作',
+        dataIndex: 'action',
+        key: 'action',
+        width: 100,
+        render: (action: ActionCode, record) => (
+          <ActionTag action={action} label={record.actionLabel} />
+        ),
+      },
+      {
+        title: '置信度',
+        key: 'confidence',
+        width: 90,
+        render: (_: unknown, r) => <ConfidenceTag score={r.confidence} />,
+      },
+      {
+        title: '漏斗',
+        key: 'funnel',
+        width: 110,
+        render: (_: unknown, r) => (
+          <FunnelTag label={r.funnelInsightLabel} code={r.funnelInsight} />
+        ),
+      },
+      {
+        title: '理由',
+        dataIndex: 'reason',
+        key: 'reason',
+        ellipsis: true,
+        width: 260,
+      },
+      {
+        title: '操作',
+        key: 'ops',
+        width: 88,
+        fixed: 'right',
+        render: (_: unknown, record) => {
+          const idx = results.indexOf(record);
+          return (
+            <Button
+              type="link"
+              size="small"
+              icon={<EyeOutlined />}
+              disabled={idx < 0}
+              onClick={() => navigate(`/detail/${idx}`)}
+            >
+              详情
+            </Button>
+          );
+        },
+      },
+    ],
+    [navigate, results],
+  );
 
   const { columns, scrollX } = useResizableColumns(baseColumns);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const [tableScrollY, setTableScrollY] = useState(360);
+  const isEmpty = rows.length === 0;
 
   useEffect(() => {
     void loadTemplates();
   }, [loadTemplates]);
+
+  useEffect(() => {
+    if ((viewMode as string) === 'overview') {
+      setViewMode('list');
+    }
+  }, [viewMode, setViewMode]);
+
+  useEffect(() => {
+    const el = resultsRef.current;
+    if (!el) return;
+    const update = () => {
+      // 预留表头 + 底部分页 + 横向滚动条，避免把「下一页 / 左右滑动」裁切掉
+      const reserved = 120;
+      const h = Math.max(160, Math.floor(el.clientHeight - reserved));
+      setTableScrollY(h);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [viewMode, isEmpty]);
 
   const filtered = useMemo(() => {
     if (actionFilter === 'all') return results;
     return results.filter((r) => r.action === actionFilter);
   }, [results, actionFilter]);
 
-  const tableScrollY = 'calc(100vh - 380px)';
+  const safeViewMode: ResultsViewMode = viewMode === 'board' ? 'board' : 'list';
 
   return (
-    <div style={{ padding: 24, minHeight: '100%' }}>
-      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+    <div className="page-shell workbench-page">
+      <div className="workbench-toolbar">
         <div>
           <Title level={3} style={{ margin: 0 }}>
-            分析工作台
+            {workbenchName || '分析工作台'}
           </Title>
-          <Text type="secondary">导入汇总快照，按策略模板输出素材汰换建议</Text>
+          <Text type="secondary">
+            {isEmpty
+              ? '导入汇总快照，按策略模板输出素材汰换建议'
+              : `已载入本地记录${sourceFileName ? ` · ${sourceFileName}` : ''} · ${rows.length} 条`}
+          </Text>
         </div>
 
         {error ? (
@@ -211,11 +211,13 @@ export const WorkbenchPage: React.FC = () => {
           />
         ) : null}
 
-        <ImportDropZone
-          disabled={loading}
-          onBrowse={() => void importAndAnalyze()}
-          onDropFile={(file) => void importDroppedFile(file)}
-        />
+        {isEmpty ? (
+          <ImportDropZone
+            disabled={loading}
+            onBrowse={() => void importAndAnalyze()}
+            onDropFile={(file) => void importDroppedFile(file)}
+          />
+        ) : null}
 
         <Space wrap>
           <Select
@@ -232,50 +234,75 @@ export const WorkbenchPage: React.FC = () => {
           <Button loading={loading} disabled={results.length === 0} onClick={() => void exportResults()}>
             导出
           </Button>
-          <Select
-            style={{ minWidth: 140 }}
-            value={actionFilter}
-            options={ACTION_FILTER_OPTIONS}
-            onChange={setActionFilter}
-          />
-          <Segmented
-            value={viewMode}
-            onChange={(v) => setViewMode(v as 'list' | 'board')}
-            options={[
-              { label: '列表模式', value: 'list' },
-              { label: '看板模式', value: 'board' },
-            ]}
-          />
+          {safeViewMode === 'list' ? (
+            <Select
+              style={{ minWidth: 140 }}
+              value={actionFilter}
+              options={ACTION_FILTER_OPTIONS}
+              onChange={setActionFilter}
+            />
+          ) : null}
         </Space>
 
-        {viewMode === 'list' ? (
-          <div className="workbench-table-wrap">
-            <Table<DiagnosisResult>
-              rowKey={(r) => {
-                const idx = results.indexOf(r);
-                const d = r.row;
-                return [
-                  idx >= 0 ? String(idx) : 'x',
-                  d.project ?? '',
-                  d.channel ?? '',
-                  d.platform ?? '',
-                  d.creative ?? '',
-                ].join('\u001f');
-              }}
-              loading={loading}
-              columns={columns}
-              dataSource={filtered}
-              components={resizableTableComponents}
-              expandable={expandedRowRender}
-              pagination={{ pageSize: 50, showSizeChanger: true, showTotal: (n) => `共 ${n} 条` }}
-              scroll={{ x: scrollX, y: tableScrollY }}
-              locale={{ emptyText: '请导入含「广告素材」列的 Excel/CSV 开始分析' }}
+        {!isEmpty ? (
+          <div className="workbench-view-switch">
+            <span className="workbench-view-switch-label">结果视图</span>
+            <Segmented
+              size="large"
+              value={safeViewMode}
+              onChange={(v) => setViewMode(v as ResultsViewMode)}
+              options={[
+                { label: '列表', value: 'list' },
+                { label: '看板', value: 'board' },
+              ]}
             />
           </div>
-        ) : (
-          <ResultKanban results={filtered} />
-        )}
-      </Space>
+        ) : null}
+      </div>
+
+      {!isEmpty ? (
+        <div
+          ref={resultsRef}
+          className={
+            safeViewMode === 'list'
+              ? 'workbench-results workbench-results-list'
+              : 'workbench-results workbench-results-scroll'
+          }
+        >
+          {safeViewMode === 'list' ? (
+            <div className="workbench-table-wrap">
+              <Table<DiagnosisResult>
+                rowKey={(r) => {
+                  const idx = results.indexOf(r);
+                  const d = r.row;
+                  return [
+                    idx >= 0 ? String(idx) : 'x',
+                    d.project ?? '',
+                    d.channel ?? '',
+                    d.platform ?? '',
+                    d.creative ?? '',
+                  ].join('\u001f');
+                }}
+                loading={loading}
+                columns={columns}
+                dataSource={filtered}
+                components={resizableTableComponents}
+                pagination={{
+                  pageSize: 20,
+                  showSizeChanger: true,
+                  pageSizeOptions: [10, 20, 50, 100],
+                  showTotal: (n) => `共 ${n} 条`,
+                  position: ['bottomRight'],
+                }}
+                scroll={{ x: Math.max(scrollX, 1200), y: tableScrollY }}
+                locale={{ emptyText: '暂无诊断结果' }}
+              />
+            </div>
+          ) : (
+            <ResultChartDashboard results={results} onDrillAction={drillToListByAction} />
+          )}
+        </div>
+      ) : null}
     </div>
   );
 };

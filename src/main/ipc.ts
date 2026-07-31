@@ -1,34 +1,33 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron';
 import fs from 'fs';
+import path from 'path';
 import { diagnoseRows } from '../core/diagnose';
 import { assertImportFileAllowed } from '../shared/import-limits';
 import type { DiagnosisResult, SnapshotRow, StrategyTemplate } from '../shared/types';
+import type { WorkbenchSession, WorkbenchSessionMeta } from '../shared/workbench';
 import { exportDiagnosisToXlsx } from './export-results';
 import { importFileBuffer, importFileFromPath } from './import-file';
 import { TemplateStore } from './template-store';
+import { WorkbenchStore } from './workbench-store';
 
 const store = new TemplateStore();
+const workbenchStore = new WorkbenchStore();
 
 function getParentWindow(): BrowserWindow | undefined {
   return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
 }
 
 function toImportResponse(imported: ReturnType<typeof importFileFromPath>) {
-  if ('needMapping' in imported) {
-    return {
-      needMapping: true as const,
-      headers: imported.headers,
-      preview: imported.preview,
-    };
-  }
   return {
     rows: imported.rows,
     warnings: imported.warnings,
+    sourceFileName: undefined as string | undefined,
   };
 }
 
 export function registerIpcHandlers(): void {
   store.ensureDefaults();
+  workbenchStore.ensureDefaults(store.getActiveId());
 
   ipcMain.handle('import-file', async () => {
     const parent = getParentWindow();
@@ -52,7 +51,10 @@ export function registerIpcHandlers(): void {
     const stat = fs.statSync(filePath);
     assertImportFileAllowed(filePath, stat.size);
 
-    return toImportResponse(importFileFromPath(filePath));
+    return {
+      ...toImportResponse(importFileFromPath(filePath)),
+      sourceFileName: path.basename(filePath),
+    };
   });
 
   ipcMain.handle(
@@ -65,7 +67,10 @@ export function registerIpcHandlers(): void {
       }
       const buffer = Buffer.from(data);
       assertImportFileAllowed(filename, buffer.byteLength);
-      return toImportResponse(importFileBuffer(filename, buffer));
+      return {
+        ...toImportResponse(importFileBuffer(filename, buffer)),
+        sourceFileName: path.basename(filename),
+      };
     },
   );
 
@@ -123,6 +128,57 @@ export function registerIpcHandlers(): void {
 
       exportDiagnosisToXlsx(results, result.filePath);
       return result.filePath;
+    },
+  );
+
+  ipcMain.handle('list-workbenches', async (): Promise<WorkbenchSessionMeta[]> => {
+    return workbenchStore.list();
+  });
+
+  ipcMain.handle('get-active-workbench-id', async (): Promise<string> => {
+    return workbenchStore.getActiveId();
+  });
+
+  ipcMain.handle('get-workbench', async (_event, id: string): Promise<WorkbenchSession> => {
+    return workbenchStore.get(id);
+  });
+
+  ipcMain.handle(
+    'create-workbench',
+    async (_event, name?: string): Promise<WorkbenchSession> => {
+      return workbenchStore.create(name, store.getActiveId());
+    },
+  );
+
+  ipcMain.handle('delete-workbench', async (_event, id: string) => {
+    return workbenchStore.remove(id);
+  });
+
+  ipcMain.handle('set-active-workbench-id', async (_event, id: string): Promise<void> => {
+    workbenchStore.setActiveId(id);
+  });
+
+  ipcMain.handle(
+    'save-workbench-data',
+    async (
+      _event,
+      payload: {
+        id: string;
+        rows: SnapshotRow[];
+        results: DiagnosisResult[];
+        sourceFileName?: string;
+        templateId?: string;
+        name?: string;
+      },
+    ): Promise<WorkbenchSession> => {
+      return workbenchStore.updateData(payload.id, payload);
+    },
+  );
+
+  ipcMain.handle(
+    'rename-workbench',
+    async (_event, id: string, name: string): Promise<WorkbenchSession> => {
+      return workbenchStore.rename(id, name);
     },
   );
 }

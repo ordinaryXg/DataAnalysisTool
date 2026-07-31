@@ -89,3 +89,17 @@ export const CONFIDENCE_LABELS: Record<ConfidenceLevel, string> = {
   medium: '中',
   low: '低',
 };
+
+/** 展示用：钳制到 0–100 的整数分 */
+export function formatConfidenceScore(score: number): number {
+  if (!Number.isFinite(score)) return 0;
+  return Math.max(0, Math.min(100, Math.round(score)));
+}
+
+/** 按分数着色（仅 UI） */
+export function confidenceTagColor(score: number): 'success' | 'warning' | 'error' {
+  const n = formatConfidenceScore(score);
+  if (n >= 80) return 'success';
+  if (n >= 50) return 'warning';
+  return 'error';
+}

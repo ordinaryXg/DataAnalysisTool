@@ -15,16 +15,15 @@ function hasCreative(row: SnapshotRow): boolean {
 
 function withConfidencePrefix(
   reason: string,
-  confidenceLevel: 'high' | 'medium' | 'low',
+  confidenceScore: number,
   anomalies: string[],
   missingCount: number,
 ): string {
-  if (confidenceLevel === 'high' && anomalies.length === 0 && missingCount === 0) {
+  const score = Math.max(0, Math.min(100, Math.round(confidenceScore)));
+  if (score >= 80 && anomalies.length === 0 && missingCount === 0) {
     return reason;
   }
-  const bits: string[] = [];
-  if (confidenceLevel === 'low') bits.push('置信度低');
-  else if (confidenceLevel === 'medium') bits.push('置信度中等');
+  const bits: string[] = [`置信度 ${score}`];
   if (missingCount > 0) bits.push('字段不完整');
   if (anomalies.length > 0) bits.push(`数据异常：${anomalies.join('、')}`);
   bits.push('结论仅供参考');
@@ -47,7 +46,7 @@ export function diagnoseRow(row: SnapshotRow, template: StrategyTemplate): Diagn
       row,
       action: 'undetermined',
       actionLabel: ACTION_LABELS.undetermined,
-      reason: withConfidencePrefix(reason, conf.level, conf.anomalies, 1),
+      reason: withConfidencePrefix(reason, conf.score, conf.anomalies, 1),
       efficiency: 'unknown',
       quality: 'unknown',
       evidence: [],
@@ -86,7 +85,7 @@ export function diagnoseRow(row: SnapshotRow, template: StrategyTemplate): Diagn
   const reasonParts = [
     withConfidencePrefix(
       baseReason,
-      conf.level,
+      conf.score,
       conf.anomalies,
       conf.missingEnabledMetrics.length,
     ),
