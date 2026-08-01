@@ -104,5 +104,33 @@ describe('ai prompts & settings', () => {
     expect(s.aiReasoningEffort).toBe('high');
     expect(s.aiDefaultRole).toBe('ua_placement');
     expect(s.aiBaseUrl).toContain('deepseek.com');
+    expect(s.aiRolePrompts).toEqual({});
+  });
+
+  it('merges aiRolePrompts and drops invalid role keys', () => {
+    const s = mergeAppSettings({
+      aiRolePrompts: {
+        ua_placement: { single: ' 自定义UA ', portfolio: '' },
+        // @ts-expect-error intentional invalid key
+        bogus: { single: 'x', portfolio: 'y' },
+      },
+    });
+    expect(s.aiRolePrompts.ua_placement?.single).toBe(' 自定义UA ');
+    expect(s.aiRolePrompts.ua_placement?.portfolio).toBe('');
+    expect((s.aiRolePrompts as Record<string, unknown>).bogus).toBeUndefined();
+  });
+
+  it('getSystemPrompt prefers non-empty overrides then falls back', () => {
+    const overrides = {
+      ua_placement: { single: 'OVERRIDE_SINGLE', portfolio: 'OVERRIDE_PORTFOLIO' },
+    };
+    expect(getSystemPrompt('ua_placement', 'single', overrides)).toBe('OVERRIDE_SINGLE');
+    expect(getSystemPrompt('ua_placement', 'portfolio', overrides)).toBe('OVERRIDE_PORTFOLIO');
+    expect(
+      getSystemPrompt('ua_placement', 'single', {
+        ua_placement: { single: '   ', portfolio: 'P' },
+      }),
+    ).toContain('发行投放');
+    expect(getSystemPrompt('creative_planner', 'single', overrides)).toContain('创意策划');
   });
 });

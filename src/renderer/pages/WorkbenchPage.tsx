@@ -3,7 +3,11 @@ import { Alert, Button, Segmented, Select, Space, Table, Tag, Typography, messag
 import { EyeOutlined, RobotOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useNavigate } from 'react-router-dom';
-import { confidenceTagColor, formatConfidenceScore } from '../../modules/diagnosis';
+import {
+  confidenceTagColor,
+  formatConfidenceScore,
+  funnelInsightLabel,
+} from '../../modules/diagnosis';
 import {
   AI_ROLE_OPTIONS,
   PORTFOLIO_DETAIL_MAX,
@@ -39,7 +43,7 @@ function ConfidenceTag({ score }: { score: number }) {
   return <Tag color={confidenceTagColor(n)}>{n}</Tag>;
 }
 
-function FunnelTag({ label, code }: { label: string; code: string }) {
+function FunnelTag({ code }: { code: string }) {
   const color =
     code === 'funnel_ok'
       ? 'success'
@@ -48,7 +52,7 @@ function FunnelTag({ label, code }: { label: string; code: string }) {
         : code === 'bait_mismatch'
           ? 'orange'
           : 'error';
-  return <Tag color={color}>{label}</Tag>;
+  return <Tag color={color}>{funnelInsightLabel(code)}</Tag>;
 }
 
 export const WorkbenchPage: React.FC = () => {
@@ -74,6 +78,7 @@ export const WorkbenchPage: React.FC = () => {
   const setActionFilter = useAnalysisStore((s) => s.setActionFilter);
   const setViewMode = useAnalysisStore((s) => s.setViewMode);
   const drillToListByAction = useAnalysisStore((s) => s.drillToListByAction);
+  const saveAiInsight = useAnalysisStore((s) => s.saveAiInsight);
 
   const [aiRole, setAiRole] = useState<AiRoleId>('ua_placement');
   const [aiOpen, setAiOpen] = useState(false);
@@ -175,6 +180,31 @@ export const WorkbenchPage: React.FC = () => {
           } else if (failed > 0) {
             message.warning(`${failed} 条分析失败，${success} 条已完成`);
           }
+
+          // 单条成功：按角色写入素材并持久化，详情页可查看
+          if (mode === 'single' && targets.length === 1) {
+            const item = res.items[0];
+            if (item && !item.error && item.text) {
+              const idx = results.indexOf(targets[0]);
+              if (idx >= 0) {
+                try {
+                  await saveAiInsight(idx, {
+                    role: aiRole,
+                    text: item.text,
+                    reasoningContent: item.reasoningContent,
+                    model: res.model,
+                    analyzedAt: new Date().toISOString(),
+                  });
+                } catch (persistErr) {
+                  message.warning(
+                    persistErr instanceof Error
+                      ? `分析已完成，但保存失败：${persistErr.message}`
+                      : '分析已完成，但保存到工作台失败',
+                  );
+                }
+              }
+            }
+          }
         }
       } catch (err) {
         setAiError(err instanceof Error ? err.message : String(err));
@@ -186,7 +216,7 @@ export const WorkbenchPage: React.FC = () => {
         setAiStreamPhaseLabel(undefined);
       }
     },
-    [activeTemplateId, aiLoading, aiRole, templates],
+    [activeTemplateId, aiLoading, aiRole, results, saveAiInsight, templates],
   );
 
   const baseColumns: ColumnsType<DiagnosisResult> = useMemo(
@@ -240,7 +270,7 @@ export const WorkbenchPage: React.FC = () => {
         key: 'funnel',
         width: 110,
         render: (_: unknown, r) => (
-          <FunnelTag label={r.funnelInsightLabel} code={r.funnelInsight} />
+          <FunnelTag code={r.funnelInsight} />
         ),
       },
       {

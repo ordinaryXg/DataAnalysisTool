@@ -15,7 +15,7 @@ describe('funnel insight', () => {
     ).toBe('hook_weak');
   });
 
-  test('CTR 好 CVR 差 → 货不对板', () => {
+  test('CTR 好 CVR 差 → 玩法错位', () => {
     expect(
       evaluateFunnelInsight(
         { creative: 'a', ctr: 0.03, cvr: 0.01 },
@@ -68,6 +68,6 @@ describe('confidence', () => {
     );
     expect(r.confidence).toBeGreaterThanOrEqual(0);
     expect(r.funnelInsight).toBe('bait_mismatch');
-    expect(r.reason).toMatch(/货不对板|CVR/);
+    expect(r.reason).toMatch(/玩法错位|CVR/);
   });
 });

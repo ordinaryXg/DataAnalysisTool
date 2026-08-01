@@ -1,9 +1,8 @@
+import { renderCreativeExportMarkdown } from './export-template';
 import {
   AUDIENCE_LABELS,
   CREATIVE_MATRIX,
   DEFAULT_TRACKING_EVENTS,
-  GENRE_LABELS,
-  GESTURE_LABELS,
   MARKET_LABELS,
   type CreativeAudience,
   type CreativeGenre,
@@ -28,17 +27,51 @@ export interface CreativeBriefBlock {
   artDirection: string;
 }
 
+/** 场景资产行（对齐导出「场景模型」表） */
+export type SceneAssetRow = {
+  name: string;
+  refImage: string;
+  note: string;
+};
+
+/** 角色资产行（对齐导出「角色模型」表） */
+export type CharAssetRow = {
+  name: string;
+  refImage: string;
+  polyCount: string;
+  animation: string;
+  totalSize: string;
+  note: string;
+};
+
+/** UI / 特效资产行 */
+export type SpecAssetRow = {
+  name: string;
+  format: string;
+  resolution: string;
+  note: string;
+};
+
+/** 音频资产行 */
+export type AudioAssetRow = {
+  name: string;
+  type: string;
+  duration: string;
+  note: string;
+};
+
 export interface AssetSkeleton {
-  scenes: string[];
-  characters: string[];
-  ui: string[];
-  vfx: string[];
-  audio: string[];
+  scenes: SceneAssetRow[];
+  characters: CharAssetRow[];
+  ui: SpecAssetRow[];
+  vfx: SpecAssetRow[];
+  audio: AudioAssetRow[];
 }
 
+/** 投放规格：渠道/语言为标签池 id 多选 */
 export interface LaunchSpec {
-  channels: string;
-  languages: string;
+  channelIds: string[];
+  languageIds: string[];
 }
 
 export interface CreativeScriptDoc {
@@ -64,9 +97,14 @@ export interface GenerateCreativeInput {
   market: CreativeMarket;
   audience: CreativeAudience;
   gesture?: CreativeGesture;
+  /** @deprecated 始终生成 1 条；保留字段仅为兼容旧调用 */
   count?: number;
   /** 换一批时递增，改变变体选择 */
   batchSeed?: number;
+  /** 用户选定的钩子（可多选，优先用第一个） */
+  preferredHook?: string;
+  /** 多选钩子标签文案；与 preferredHook 互补 */
+  preferredHooks?: string[];
 }
 
 const GENRE_DEFAULT_GESTURE: Record<CreativeGenre, Exclude<CreativeGesture, 'any'>> = {
@@ -91,7 +129,7 @@ const COMPETITOR_BY_GENRE: Record<CreativeGenre, string> = {
   hypercasual: '同品类超休闲 Playable/短视频：单指操作、即时奖励、极短循环。',
   casual: '同品类休闲 3P Playable Endcard：视频前段高光 + 末尾可玩互动（纯展示型为主流对照）。',
   midcore_slg: '同品类 SLG：副玩法引流常见；差异化在于末段锚定建造/布阵/联盟，而非纯跑酷收尾。',
-  hardcore: '同品类 RPG/FPS：角色展示或射击爽感为主；对照「货不对板」假广告风险。',
+  hardcore: '同品类 RPG/FPS：角色展示或射击爽感为主；对照「玩法错位」假广告风险。',
 };
 
 const AUDIENCE_TONE: Record<
@@ -120,11 +158,17 @@ const AUDIENCE_TONE: Record<
   },
 };
 
-const MARKET_LANG: Record<CreativeMarket, string> = {
-  na: '英（可按投放增减）',
-  jpkr: '日、韩、英',
-  sea: '英、越、简中、繁中',
-  mena: '英、阿、俄（可按投放增减）',
+const DEFAULT_CHANNEL_IDS = [
+  'channel.applovin',
+  'channel.unity',
+  'channel.moloco',
+] as const;
+
+const MARKET_LANGUAGE_IDS: Record<CreativeMarket, string[]> = {
+  na: ['language.en', 'language.es'],
+  jpkr: ['language.ja', 'language.ko', 'language.en'],
+  sea: ['language.en', 'language.vi', 'language.zh_hans', 'language.zh_hant'],
+  mena: ['language.en', 'language.ar', 'language.ru'],
 };
 
 function resolveGesture(
@@ -139,10 +183,15 @@ function pickHook(
   genre: CreativeGenre,
   market: CreativeMarket,
   variantIndex: number,
-  batchSeed: number
+  batchSeed: number,
+  preferredHook?: string
 ): string {
   const cell = CREATIVE_MATRIX[market][genre];
-  const pool = [cell.hook, ...cell.variants];
+  const cellPool = [cell.hook, ...cell.variants];
+  const preferred = preferredHook?.trim();
+  const pool = preferred
+    ? [preferred, ...cellPool.filter((h) => h !== preferred)]
+    : cellPool;
   const idx = Math.abs(variantIndex + batchSeed) % pool.length;
   return pool[idx];
 }
@@ -247,6 +296,29 @@ function buildStoryboard(
   ];
 }
 
+function sceneRow(name: string, note = ''): SceneAssetRow {
+  return { name, refImage: '（待补参考图）', note };
+}
+
+function charRow(name: string): CharAssetRow {
+  return {
+    name,
+    refImage: '（待补）',
+    polyCount: '',
+    animation: '',
+    totalSize: '',
+    note: '',
+  };
+}
+
+function specRow(name: string, format = '（待定）'): SpecAssetRow {
+  return { name, format, resolution: '', note: '' };
+}
+
+function audioRow(name: string, type = '', duration = ''): AudioAssetRow {
+  return { name, type, duration, note: '' };
+}
+
 function buildAssetSkeleton(hook: string, storyboard: StoryboardBeat[]): AssetSkeleton {
   const interactActions = storyboard
     .filter((b) => b.phase === 'interact' || b.phase === 'hook')
@@ -254,16 +326,80 @@ function buildAssetSkeleton(hook: string, storyboard: StoryboardBeat[]): AssetSk
     .filter((a) => a !== '无');
 
   return {
-    scenes: [`主场景（服务钩子「${hook}」）`, '反馈峰值背景层', 'CTA 底板场景'],
-    characters: ['主角/核心展示体', '可选：敌对单位或对比对象', '可选：进化后形态'],
-    ui: [
-      '手势引导指尖/箭头',
-      '进度/战力/资源条',
-      '确认与 CTA 按钮',
-      ...interactActions.slice(0, 2).map((a) => `交互控件：${a}`),
+    scenes: [
+      sceneRow(`主场景（服务钩子「${hook}」）`),
+      sceneRow('反馈峰值背景层'),
+      sceneRow('CTA 底板场景'),
     ],
-    vfx: ['首次操作反馈特效', 'PASS_25/50 节点特效', '反馈峰值大特效', 'CTA 呼吸高光'],
-    audio: ['BGM loop（3–10s · <50KB）', '点击/吸附反馈音', '峰值演出音效', 'CTA 点击音'],
+    characters: [
+      charRow('主角/核心展示体'),
+      charRow('可选：敌对单位或对比对象'),
+      charRow('可选：进化后形态'),
+    ],
+    ui: [
+      specRow('手势引导指尖/箭头', 'png'),
+      specRow('进度/战力/资源条', 'png'),
+      specRow('确认与 CTA 按钮', 'png'),
+      ...interactActions.slice(0, 2).map((a) => specRow(`交互控件：${a}`, 'png')),
+    ],
+    vfx: [
+      specRow('首次操作反馈特效'),
+      specRow('PASS_25/50 节点特效'),
+      specRow('反馈峰值大特效'),
+      specRow('CTA 呼吸高光'),
+    ],
+    audio: [
+      audioRow('BGM loop', 'BGM', '3–10s'),
+      audioRow('点击/吸附反馈音', 'SFX', ''),
+      audioRow('峰值演出音效', 'SFX', ''),
+      audioRow('CTA 点击音', 'SFX', ''),
+    ],
+  };
+}
+
+/** 兼容旧会话：string[] 资产 / 自由文本渠道语言 → 新结构 */
+export function normalizeCreativeScriptDoc(raw: CreativeScriptDoc): CreativeScriptDoc {
+  const launchRaw = raw.launch as LaunchSpec & {
+    channels?: string;
+    languages?: string;
+  };
+  const channelIds = Array.isArray(launchRaw.channelIds)
+    ? launchRaw.channelIds.filter((id) => typeof id === 'string')
+    : [...DEFAULT_CHANNEL_IDS];
+  const languageIds = Array.isArray(launchRaw.languageIds)
+    ? launchRaw.languageIds.filter((id) => typeof id === 'string')
+    : MARKET_LANGUAGE_IDS[raw.market] ?? ['language.en'];
+
+  const asRows = <T>(
+    list: unknown,
+    fromName: (name: string) => T,
+  ): T[] => {
+    if (!Array.isArray(list)) return [];
+    return list.map((item) => {
+      if (typeof item === 'string') return fromName(item);
+      if (item && typeof item === 'object' && 'name' in item) return item as T;
+      return fromName('');
+    }).filter((r) => (r as { name?: string }).name);
+  };
+
+  const sk = raw.assetSkeleton as AssetSkeleton & {
+    scenes: unknown;
+    characters: unknown;
+    ui: unknown;
+    vfx: unknown;
+    audio: unknown;
+  };
+
+  return {
+    ...raw,
+    launch: { channelIds, languageIds },
+    assetSkeleton: {
+      scenes: asRows(sk?.scenes, (n) => sceneRow(n)),
+      characters: asRows(sk?.characters, (n) => charRow(n)),
+      ui: asRows(sk?.ui, (n) => specRow(n, 'png')),
+      vfx: asRows(sk?.vfx, (n) => specRow(n)),
+      audio: asRows(sk?.audio, (n) => audioRow(n)),
+    },
   };
 }
 
@@ -281,198 +417,55 @@ function buildBrief(
   };
 }
 
+/** 每次只生成一条创意脚本 */
 export function generateCreativeScripts(input: GenerateCreativeInput): CreativeScriptDoc[] {
-  const count = Math.min(5, Math.max(3, input.count ?? 3));
   const batchSeed = input.batchSeed ?? 0;
   const gesture = resolveGesture(input.genre, input.gesture);
-  const scripts: CreativeScriptDoc[] = [];
-
-  for (let i = 0; i < count; i += 1) {
-    const hook = pickHook(input.genre, input.market, i, batchSeed);
-    const storyboard = buildStoryboard(hook, input.genre, input.audience, gesture);
-    scripts.push({
-      id: `cg-${input.market}-${input.genre}-${batchSeed}-${i}`,
-      conceptName: conceptName(hook, input.audience, i + batchSeed),
-      genre: input.genre,
-      market: input.market,
-      audience: input.audience,
-      hookDirection: hook,
-      gesture,
-      durationSec: 60,
-      brief: buildBrief(hook, input.genre, input.market, input.audience),
-      storyboard,
-      launch: {
-        channels: 'AppLovin（主力）、Unity、Moloco（可按项目增减）',
-        languages: MARKET_LANG[input.market],
-      },
-      trackingEvents: DEFAULT_TRACKING_EVENTS,
-      assetSkeleton: buildAssetSkeleton(hook, storyboard),
-      iterationHint: `同框架换皮：保持「${hook}」与 60s 四段结构，替换主题皮肤/角色；或仅换受众叙事做单变量 AB。`,
-      exitChecks: { hookClear: true, first3sGrab: true },
-    });
-  }
-
-  return scripts;
+  const preferred =
+    input.preferredHook ||
+    input.preferredHooks?.[0] ||
+    undefined;
+  const hook = pickHook(input.genre, input.market, 0, batchSeed, preferred);
+  const storyboard = buildStoryboard(hook, input.genre, input.audience, gesture);
+  const doc: CreativeScriptDoc = {
+    id: `cg-${input.market}-${input.genre}-${batchSeed}-0`,
+    conceptName: conceptName(hook, input.audience, batchSeed),
+    genre: input.genre,
+    market: input.market,
+    audience: input.audience,
+    hookDirection: hook,
+    gesture,
+    durationSec: 60,
+    brief: buildBrief(hook, input.genre, input.market, input.audience),
+    storyboard,
+    launch: {
+      channelIds: [...DEFAULT_CHANNEL_IDS],
+      languageIds: [...MARKET_LANGUAGE_IDS[input.market]],
+    },
+    trackingEvents: DEFAULT_TRACKING_EVENTS,
+    assetSkeleton: buildAssetSkeleton(hook, storyboard),
+    iterationHint: `同框架换皮：保持「${hook}」与 60s 四段结构，替换主题皮肤/角色；或仅换受众叙事做单变量 AB。`,
+    exitChecks: { hookClear: true, first3sGrab: true },
+  };
+  return [doc];
 }
 
-function mdTable(headers: string[], rows: string[][]): string {
-  const head = `|${headers.join('|')}|`;
-  const sep = `|${headers.map(() => '---').join('|')}|`;
-  const body = rows.map((r) => `|${r.join('|')}|`).join('\n');
-  return `${head}\n${sep}\n${body}`;
+/** 导出为 Markdown 策划脚本；可传入设置中的自定义模板 */
+export function creativeScriptToMarkdown(
+  doc: CreativeScriptDoc,
+  template?: string | null,
+): string {
+  return renderCreativeExportMarkdown(doc, template);
 }
 
-/** 导出为对齐机甲捏形框架的 Markdown 策划脚本 */
-export function creativeScriptToMarkdown(doc: CreativeScriptDoc): string {
-  const coord = `${GENRE_LABELS[doc.genre]} · ${MARKET_LABELS[doc.market]} · ${AUDIENCE_LABELS[doc.audience]} · 钩子：${doc.hookDirection}`;
-  const sbRows = doc.storyboard.map((b) => [
-    String(b.index),
-    b.timeRange,
-    b.action,
-    b.description,
-    b.note,
-  ]);
-  const trackRows = doc.trackingEvents.map((e, i) => [String(i + 1), e.timing, e.event]);
-  const sceneRows = doc.assetSkeleton.scenes.map((n, i) => [String(i + 1), n, '（待补参考图）', '']);
-  const charRows = doc.assetSkeleton.characters.map((n, i) => [
-    String(i + 1),
-    n,
-    '（待补）',
-    '',
-    '',
-    '',
-    '',
-  ]);
-  const uiRows = doc.assetSkeleton.ui.map((n, i) => [String(i + 1), n, 'png', '（待定）', '']);
-  const vfxRows = doc.assetSkeleton.vfx.map((n, i) => [String(i + 1), n, '（待定）', '', '']);
-  const audioRows = doc.assetSkeleton.audio.map((n, i) => [String(i + 1), n, '', '', '']);
-
-  return `# ${doc.conceptName}_策划脚本
-
-> 流程：创意策划 → 资产拆解 → 素材落地 → 投放发行 → 数据验证 → 素材迭代
-> 三维坐标：${coord}
-> 手势：${GESTURE_LABELS[doc.gesture as CreativeGesture] ?? doc.gesture} · 时长：${doc.durationSec}s
-> 模板定位：单人作业记录框架 · 由创意生成器自动填充①与②骨架
-
----
-
-## ① 创意策划 (Creative Planning)
-
-**目标**：基于三维矩阵选中的钩子方向，提炼单一清晰核心 Hook，落地 60s 概念脚本与微交互机制。
-
-### 1. 参考竞品 / 创意简报（Creative Brief）
-
-${mdTable(
-  ['序号', '参考物', '内容说明', '形式', '验收要点'],
-  [
-    ['1', '参考竞品', doc.brief.competitorRef, '文档/表', '覆盖主要竞品主套路'],
-    ['2', '创意简报', doc.brief.creativeBrief, '文档', '单页可读，Hook 单一清晰'],
-    ['3', '资产风格定调', doc.brief.artDirection, '文档/风格板', '风格可执行、可对齐资产'],
-  ]
-)}
-
-### 2. 概念脚本 / 分镜草图（60s）
-
-${mdTable(['序号', '时间', '操作', '描述', '备注'], sbRows)}
-
-### 3. 投放说明（Launch Spec）
-
-${mdTable(
-  ['序号', '类型', '选项', '备注'],
-  [
-    ['1', '渠道', doc.launch.channels, '可按项目增减'],
-    ['2', '语言', doc.launch.languages, '可按目标市场增减'],
-    ['3', '埋点', '9 个标准点位（见下表）', '口径统一可回收'],
-  ]
-)}
-
-**埋点点位（默认）**
-
-${mdTable(['序号', '触发时机', '事件名'], trackRows)}
-
-- **退出检查**：
-  - [${doc.exitChecks.hookClear ? 'x' : ' '}] 核心 Hook 单一清晰且明显差异化于竞品，前 3 秒能抓住目标用户注意力。
-
----
-
-## ② 资产拆解 (Asset Breakdown)
-
-**目标**：将创意结构化拆解为场景/角色/UI/特效/音频清单骨架（参考图与规格由制作环节补齐）。
-
-### 1. 场景模型
-
-${mdTable(['序号', '名称', '参考图', '备注'], sceneRows)}
-
-### 2. 角色模型
-
-${mdTable(['序号', '名称', '参考图', '面数', '动作', '合计大小', '备注'], charRows)}
-
-### 3. UI
-
-${mdTable(['序号', '名称', '格式', '分辨率', '备注'], uiRows)}
-
-### 4. 特效（VFX）
-
-${mdTable(['序号', '名称', '格式', '分辨率', '备注'], vfxRows)}
-
-### 5. 音频（Audio）
-
-${mdTable(['序号', '名称', '类型', '时长', '备注'], audioRows)}
-
-- **退出检查**：
-  - [ ] 五类资产清单完整无遗漏，且埋点规划已对齐数据验证需求。
-
----
-
-## ③ 素材落地 (Material Production)
-
-**目标**：按拆解清单完成制作，交付可玩原型并通过验收。
-
-**交付检查**：
-- [ ] 素材质量达标、可玩原型无阻塞 bug、包体/兼容/埋点可回收。
-
----
-
-## ④ 投放发行 (Launch Approval)
-
-**目标**：合规与策略审核；确认 AB 与 KPI 基准。
-
-|序号|交付物|内容说明|形式|验收要点|
-|---|---|---|---|---|
-|1|Approval Sign-off|合规（无虚假奖励/诱导点击等）|文档|100% 合规|
-|2|AB Test Matrix|建议单变量：受众叙事或末卡类型|表格|变量单一可对比|
-|3|KPI Target Sheet|CTR/CVR/CPA/D7ROI（待填目标）|表格|有历史/行业依据|
-
----
-
-## ⑤ 数据验证 (Data Validation)
-
-|序号|指标|目标值|实测值|达标|备注|
-|---|---|---|---|---|---|
-|1|CTR|（待填）| | | |
-|2|CPA|（待填）| | | |
-|3|安装率 CVR|（待填）| | | |
-|4|次留/7留|（待填）| | | |
-|5|ROI|（待填）| | | |
-
----
-
-## ⑥ 素材迭代 (Material Iteration)
-
-|维度|结论 / 方向|关键数据 / 说明|
-|---|---|---|
-|下版迭代方向|${doc.iterationHint}|生成器预填；投放后用实测替换|
-
----
-
-**填空与适配建议**
-
-> 单一卖点原则：每个素材只讲一件事。
-> 门禁式自控：上一阶段退出检查未过，不进下一阶段。
-> 小流量、控变量：数据验证阶段单变量测试。
-`;
-}
-
-export function creativeScriptsToMarkdownBundle(docs: CreativeScriptDoc[]): string {
-  return docs.map((d, i) => `<!-- 变体 ${i + 1}/${docs.length} -->\n${creativeScriptToMarkdown(d)}`).join('\n\n---\n\n');
+export function creativeScriptsToMarkdownBundle(
+  docs: CreativeScriptDoc[],
+  template?: string | null,
+): string {
+  return docs
+    .map(
+      (d, i) =>
+        `<!-- 变体 ${i + 1}/${docs.length} -->\n${creativeScriptToMarkdown(d, template)}`,
+    )
+    .join('\n\n---\n\n');
 }

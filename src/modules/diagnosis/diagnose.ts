@@ -77,7 +77,7 @@ export function diagnoseRow(row: SnapshotRow, template: StrategyTemplate): Diagn
     funnelInsight === 'hook_weak'
       ? '漏斗提示：CTR 偏弱、CVR 尚可，优先优化前 3 秒/首屏钩子。'
       : funnelInsight === 'bait_mismatch'
-        ? '漏斗提示：CTR 尚可但 CVR 偏弱，关注素材预期与落地转化匹配。'
+        ? '漏斗提示：玩法错位——CTR 尚可但 CVR 偏弱，关注素材承诺与落地玩法是否匹配。'
         : funnelInsight === 'both_weak'
           ? '漏斗提示：CTR 与 CVR 均偏弱，建议整体换方向。'
           : '';

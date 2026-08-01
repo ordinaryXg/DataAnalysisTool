@@ -1,3 +1,5 @@
+import type { AiInsightRecord, AiRoleId } from './ai';
+
 export type DimensionKey = 'project' | 'channel' | 'platform' | 'creative';
 
 export type MetricKey =
@@ -70,4 +72,6 @@ export type DiagnosisResult = {
   funnelInsight: FunnelInsightCode;
   funnelInsightLabel: string;
   anomalies: string[];
+  /** 按角色保存的单条 AI 分析（随工作台持久化） */
+  aiInsights?: Partial<Record<AiRoleId, AiInsightRecord>>;
 };

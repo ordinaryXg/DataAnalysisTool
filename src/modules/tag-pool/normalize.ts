@@ -1,0 +1,44 @@
+import { getPresetEnabledTagIds } from './preset';
+import { isTagDimension, type CustomTag } from './types';
+
+export function normalizeCustomTags(raw: unknown): CustomTag[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: CustomTag[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const o = item as Record<string, unknown>;
+    const id = typeof o.id === 'string' ? o.id.trim() : '';
+    const label = typeof o.label === 'string' ? o.label.trim() : '';
+    if (!id || !label || !isTagDimension(o.dimension)) continue;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, label, dimension: o.dimension });
+  }
+  return out;
+}
+
+/**
+ * @param fallbackPresetWhenMissing raw 为 undefined/null 时回填预置；
+ *        raw 为 [] 时保留空数组。
+ */
+export function normalizeEnabledTagIds(
+  raw: unknown,
+  validIds: Set<string>,
+  fallbackPresetWhenMissing: boolean,
+): string[] {
+  if (raw === undefined || raw === null) {
+    return fallbackPresetWhenMissing ? getPresetEnabledTagIds() : [];
+  }
+  if (!Array.isArray(raw)) {
+    return fallbackPresetWhenMissing ? getPresetEnabledTagIds() : [];
+  }
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const id of raw) {
+    if (typeof id !== 'string' || !validIds.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}

@@ -1,11 +1,11 @@
 # 素材投放诊断
 
-面向手游发行同学的 **素材投放结果诊断** Electron 桌面应用：导入汇总快照（xlsx/csv），按内置/自定义策略模板给出每条素材的动作建议（加投 / 观察 / 停投 / 换素材 / 无法诊断）与简短理由。
+本地 Electron 桌面工具：一面做 **素材投放结果诊断**，一面做 **创意脚本生成**（标签池驱动）。数据保存在本机 SQLite，不依赖服务端。
 
-## 环境要求
+## 环境
 
 - Node.js 18+（建议 LTS）
-- Windows / macOS / Linux（Electron）
+- Windows / macOS / Linux
 
 ## 快速开始
 
@@ -14,88 +14,69 @@ npm install
 npm start
 ```
 
-## 常用命令
-
 | 命令 | 说明 |
 |------|------|
-| `npm install` | 安装依赖 |
-| `npm start` | 启动 Electron 开发态应用 |
-| `npm test` | 运行 Jest（含引擎单测与 §11 程序化验收 smoke） |
-| `npm run package` | 打包应用（Electron Forge） |
+| `npm start` | 开发启动 |
+| `npm test` | Jest 单测 |
+| `npm run lint` | ESLint |
+| `npm run package` | Forge 打包 |
+| `npm run make` | 生成安装包 |
 
-端到端 smoke 会读取样例表（可通过环境变量覆盖）：
+端到端样例（可选）：
 
 ```bash
-# 默认路径见 tests/e2e/acceptance-smoke.test.ts
 set SAMPLE_XLSX=你的样例.xlsx
 npm test -- tests/e2e/acceptance-smoke.test.ts
 ```
 
-## 导入格式
+## 功能概览
 
-支持 **`.xlsx` / `.xls` / `.csv`**，可通过**拖拽**或点击选择导入；单文件不超过 **20MB**。表头需能映射到标准字段；样例日报表可自动识别。
+| 模块 | 说明 |
+|------|------|
+| **创意生成** | 标签定位 → 策划 / 分镜 / 资产 / 投放埋点 → 导出；完成后进可编辑文档页 |
+| **分析工作** | 导入 xlsx/csv，按策略模板给出加投 / 观察 / 停投 / 换素材 / 无法诊断 |
+| **标签池** | 钩子 / 市场 / 受众 / 渠道 / 语言等；启用集驱动创意页选项 |
+| **策略模板** | 内置三套 + 自定义阈值 |
+| **设置** | 皮肤、AI、导出模板、本地数据目录 |
 
-**必填维度：** 素材列（别名如 `广告素材`）——缺失则无法自动导入（提示使用含广告素材列的表）。
+侧栏顺序：**创意生成 → 分析工作 → 标签池 → 策略模板**（设置在底栏）。
 
-**常用别名（节选，完整见 `src/shared/schema.ts`）：**
+## 导入格式（分析工作）
 
-| 表头示例 | 标准字段 |
-|----------|----------|
-| 项目英文简称 | project |
-| 渠道名称 | channel |
-| 设备平台 | platform |
-| 广告素材 | creative |
-| 新增设备成本 | cpi |
-| 点击率 / 转化率 | ctr / cvr |
-| 7日包含变现ROI | roi_d7 |
-| 新增设备次日留存 | retain_d1 |
+支持 `.xlsx` / `.xls` / `.csv`，单文件 ≤ **20MB**。必填维度：广告素材列（`creative`）。字段别名见 `src/shared/schema.ts`。
 
-比率列支持百分数或小数；导入时会规范化。部分行缺指标不阻断整表，行级降级为观察/无法诊断等。
+## 本地数据
 
-分析结果支持 **列表**（含详情页）与 **看板**（图表组合）。
-
-## 内置策略模板
-
-| 模板 | 说明（阈值可另存为后调整） |
-|------|---------------------------|
-| 通用手游（汇总） | CPI≤30，CTR/CVR 与 D7ROI、次留均衡门槛 |
-| SLG（汇总） | 更高 CPI 上限、更低 D7ROI、强调次留/七留 |
-| 二合三消/休闲（汇总） | 更低 CPI、更高早期 ROI 与次留 |
-
-可在「策略模板」页编辑阈值、启停指标、另存为自定义模板。
-
-动作矩阵：效率+质量都达标 → 加投；效率达标质量不达标 → 换素材；效率不达标质量达标 → 观察；双不达标 → 停投；关键层无法判定 → 无法诊断 / 观察（见设计文档）。
+路径：`app.getPath('userData')` 下的 **`app.db`**（SQLite）。  
+设置 → 数据与存储 → 可打开目录。旧版 JSON 会在首次启动时迁移并备份到 `legacy-json-backup/`。
 
 ## 代码结构
 
 ```text
 src/
-  main/           # Electron 主进程：ipc、preload、stores/、io/
+  main/           # Electron 主进程：ipc、preload、db/、stores/、io/
   modules/
-    diagnosis/    # 诊断引擎（解析、分层、动作、置信度）
-    creative/     # 创意矩阵与脚本生成
-    results/      # 结果分布与看板图数据
-  shared/         # 跨进程契约与字段 schema
-  renderer/       # React UI：pages / components / store
-config/           # Webpack 配置（Forge 引用）
-tests/modules/    # 与 modules 对齐的单测
+    diagnosis/    # 诊断引擎
+    creative/     # 创意脚本生成
+    tag-pool/     # 标签目录与启用集
+    ai/           # DeepSeek 分析
+    results/      # 结果分布 / 看板数据
+  shared/         # 跨进程类型与 schema
+  renderer/       # React：pages / components / store / theme
+config/           # Webpack（Forge）
+tests/            # modules / main / e2e
+docs/             # PRD · ADR · 用户手册（历史稿在 archive/）
 ```
 
 ## 文档
 
 | 文档 | 说明 |
 |------|------|
-| [产品 PRD](docs/PRD.md) | 需求、范围、验收与路线图 |
-| [架构 ADR](docs/ADR.md) | 技术决策、模块边界与代码地图 |
-| [用户手册](docs/user-manual.md) | 安装、导入、结果解读与模板使用 |
+| [docs/README.md](docs/README.md) | 文档索引 |
+| [docs/PRD.md](docs/PRD.md) | 产品需求 |
+| [docs/ADR.md](docs/ADR.md) | 架构决策 |
+| [docs/user-manual.md](docs/user-manual.md) | 用户手册 |
 
-历史设计稿与实现计划（superpowers）：
+## 非目标
 
-- [产品设计](docs/superpowers/specs/2026-07-30-creative-placement-diagnosis-design.md)
-- [工作台体验增强](docs/superpowers/specs/2026-07-30-workbench-ux-enhancement-design.md)
-- [结果多视图看板](docs/superpowers/specs/2026-07-31-results-dashboard-views-design.md)
-- [实现计划](docs/superpowers/plans/2026-07-30-creative-placement-diagnosis.md)
-
-## 非目标（MVP）
-
-不做分日趋势、综合打分、服务端拉数、多人协作等（见设计文档 §1.4）。
+不做分日趋势疲劳预警、综合打分、云端同步、多人协作、手动列映射向导（详见 PRD）。

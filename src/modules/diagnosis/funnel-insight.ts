@@ -11,11 +11,18 @@ export type FunnelInsightCode =
 
 export const FUNNEL_INSIGHT_LABELS: Record<FunnelInsightCode, string> = {
   hook_weak: '钩子弱',
-  bait_mismatch: '货不对板',
+  bait_mismatch: '玩法错位',
   both_weak: '双侧偏弱',
   funnel_ok: '漏斗健康',
   funnel_unknown: '漏斗未知',
 };
+
+export function funnelInsightLabel(code: FunnelInsightCode | string): string {
+  if (code in FUNNEL_INSIGHT_LABELS) {
+    return FUNNEL_INSIGHT_LABELS[code as FunnelInsightCode];
+  }
+  return String(code);
+}
 
 export function evaluateFunnelInsight(
   row: SnapshotRow,

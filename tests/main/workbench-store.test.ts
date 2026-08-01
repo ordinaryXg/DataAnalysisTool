@@ -1,19 +1,27 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { openDatabase, type AppDatabase } from '../../src/main/db/database';
 import { WorkbenchStore } from '../../src/main/stores/workbench-store';
 
 describe('WorkbenchStore', () => {
   let root: string;
+  let db: AppDatabase;
   let store: WorkbenchStore;
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-store-'));
-    store = new WorkbenchStore(root);
+    db = openDatabase(path.join(root, 'app.db'));
+    store = new WorkbenchStore(db);
     store.ensureDefaults('tpl-1');
   });
 
   afterEach(() => {
+    try {
+      db.close();
+    } catch {
+      /* already closed */
+    }
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -34,13 +42,16 @@ describe('WorkbenchStore', () => {
       sourceFileName: 'demo.xlsx',
       name: 'demo',
     });
-    const again = new WorkbenchStore(root);
+    db.close();
+    const db2 = openDatabase(path.join(root, 'app.db'));
+    const again = new WorkbenchStore(db2);
     again.ensureDefaults();
     const session = again.get(id);
     expect(session.sourceFileName).toBe('demo.xlsx');
     expect(session.rows).toHaveLength(1);
     expect(session.name).toBe('demo');
     expect(again.list()[0].rowCount).toBe(1);
+    db2.close();
   });
 
   it('creates and deletes workbenches; last delete resets empty', () => {

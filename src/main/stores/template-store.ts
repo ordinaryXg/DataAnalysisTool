@@ -1,47 +1,39 @@
-import { app } from 'electron';
-import fs from 'fs';
-import path from 'path';
 import { getBuiltinTemplates, getDefaultTemplate } from '../../modules/diagnosis';
 import type { StrategyTemplate } from '../../shared/types';
-
-export type TemplateStoreData = {
-  templates: StrategyTemplate[];
-  activeId: string;
-};
+import type { AppDatabase } from '../db/database';
+import { kvGet, kvSet } from '../db/database';
 
 function cloneTemplate(t: StrategyTemplate): StrategyTemplate {
   return { ...t, rules: t.rules.map((r) => ({ ...r })) };
 }
 
 export class TemplateStore {
-  private readonly filePath: string;
-  private data: TemplateStoreData;
+  private readonly db: AppDatabase;
+  private data: { templates: StrategyTemplate[]; activeId: string };
 
-  constructor(filePath?: string) {
-    this.filePath = filePath ?? path.join(app.getPath('userData'), 'strategy-templates.json');
+  constructor(db: AppDatabase) {
+    this.db = db;
     this.data = { templates: [], activeId: '' };
   }
 
   ensureDefaults(): void {
-    if (!fs.existsSync(this.filePath)) {
+    this.loadFromDb();
+    if (this.data.templates.length === 0) {
       const builtins = getBuiltinTemplates();
       this.data = {
         templates: builtins.map(cloneTemplate),
         activeId: builtins[0].id,
       };
-      this.persist();
+      this.persistAll();
       return;
     }
-
-    this.load();
     this.syncBuiltinsFromCode();
     if (!this.data.activeId || !this.data.templates.some((t) => t.id === this.data.activeId)) {
       this.data.activeId = getDefaultTemplate().id;
     }
-    this.persist();
+    this.persistAll();
   }
 
-  /** 用代码中的内置定义补齐/刷新 builtin（不覆盖用户自建模板） */
   private syncBuiltinsFromCode(): void {
     const builtins = getBuiltinTemplates();
     for (const builtin of builtins) {
@@ -74,7 +66,7 @@ export class TemplateStore {
     } else {
       this.data.templates.push({ ...template, builtin: template.builtin ?? false });
     }
-    this.persist();
+    this.persistAll();
   }
 
   remove(id: string): void {
@@ -87,7 +79,7 @@ export class TemplateStore {
     if (this.data.activeId === id) {
       this.data.activeId = getDefaultTemplate().id;
     }
-    this.persist();
+    this.persistAll();
   }
 
   getActiveId(): string {
@@ -99,23 +91,36 @@ export class TemplateStore {
       throw new Error(`模板不存在：${id}`);
     }
     this.data.activeId = id;
-    this.persist();
+    kvSet(this.db, 'active_template_id', id);
   }
 
-  private load(): void {
-    const raw = fs.readFileSync(this.filePath, 'utf8');
-    const parsed = JSON.parse(raw) as TemplateStoreData;
-    this.data = {
-      templates: Array.isArray(parsed.templates) ? parsed.templates : [],
-      activeId: typeof parsed.activeId === 'string' ? parsed.activeId : '',
-    };
-  }
-
-  private persist(): void {
-    const dir = path.dirname(this.filePath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
+  private loadFromDb(): void {
+    const rows = this.db
+      .prepare('SELECT payload_json FROM strategy_templates')
+      .all() as { payload_json: string }[];
+    const templates: StrategyTemplate[] = [];
+    for (const row of rows) {
+      try {
+        templates.push(JSON.parse(row.payload_json) as StrategyTemplate);
+      } catch {
+        /* skip */
+      }
     }
-    fs.writeFileSync(this.filePath, JSON.stringify(this.data, null, 2), 'utf8');
+    const activeId = kvGet(this.db, 'active_template_id') ?? '';
+    this.data = { templates, activeId };
+  }
+
+  private persistAll(): void {
+    const tx = this.db.transaction(() => {
+      this.db.prepare('DELETE FROM strategy_templates').run();
+      const ins = this.db.prepare(
+        'INSERT INTO strategy_templates (id, builtin, payload_json) VALUES (?, ?, ?)',
+      );
+      for (const t of this.data.templates) {
+        ins.run(t.id, t.builtin ? 1 : 0, JSON.stringify(t));
+      }
+      kvSet(this.db, 'active_template_id', this.data.activeId);
+    });
+    tx();
   }
 }

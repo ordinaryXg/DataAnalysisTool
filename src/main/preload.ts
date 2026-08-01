@@ -6,6 +6,10 @@ import type {
 } from '../shared/ai';
 import type { AppSettings } from '../shared/settings';
 import type { DiagnosisResult, SnapshotRow, StrategyTemplate } from '../shared/types';
+import type {
+  CreativeSession,
+  CreativeSessionMeta,
+} from '../shared/creative-session';
 import type { WorkbenchSession, WorkbenchSessionMeta } from '../shared/workbench';
 
 export type ImportFileSuccess = {
@@ -65,6 +69,33 @@ const api = {
   }): Promise<WorkbenchSession> => ipcRenderer.invoke('save-workbench-data', payload),
   renameWorkbench: (id: string, name: string): Promise<WorkbenchSession> =>
     ipcRenderer.invoke('rename-workbench', id, name),
+
+  listCreativeSessions: (): Promise<CreativeSessionMeta[]> =>
+    ipcRenderer.invoke('list-creative-sessions'),
+  getActiveCreativeSessionId: (): Promise<string> =>
+    ipcRenderer.invoke('get-active-creative-session-id'),
+  getCreativeSession: (id: string): Promise<CreativeSession> =>
+    ipcRenderer.invoke('get-creative-session', id),
+  createCreativeSession: (name?: string): Promise<CreativeSession> =>
+    ipcRenderer.invoke('create-creative-session', name),
+  deleteCreativeSession: (
+    id: string,
+  ): Promise<{ activeId: string; sessions: CreativeSessionMeta[] }> =>
+    ipcRenderer.invoke('delete-creative-session', id),
+  setActiveCreativeSessionId: (id: string): Promise<void> =>
+    ipcRenderer.invoke('set-active-creative-session-id', id),
+  saveCreativeSessionData: (payload: {
+    id: string;
+    selectedTagIds?: string[];
+    script?: CreativeSession['script'];
+    markdownText?: string;
+    batchSeed?: number;
+    editMode?: CreativeSession['editMode'];
+    name?: string;
+  }): Promise<CreativeSession> => ipcRenderer.invoke('save-creative-session-data', payload),
+  renameCreativeSession: (id: string, name: string): Promise<CreativeSession> =>
+    ipcRenderer.invoke('rename-creative-session', id, name),
+
   aiAnalyze: (request: AiAnalyzeRequest): Promise<AiAnalyzeResponse> =>
     ipcRenderer.invoke('ai-analyze', request),
   onAiAnalyzeProgress: (

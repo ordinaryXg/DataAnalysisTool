@@ -1,6 +1,10 @@
 import type { AiAnalyzeRequest, AiAnalyzeResponse } from '../shared/ai';
 import type { AppSettings } from '../shared/settings';
 import type { DiagnosisResult, SnapshotRow, StrategyTemplate } from '../shared/types';
+import type {
+  CreativeSession,
+  CreativeSessionMeta,
+} from '../shared/creative-session';
 import type { WorkbenchSession, WorkbenchSessionMeta } from '../shared/workbench';
 
 export {};
@@ -52,6 +56,24 @@ declare global {
         name?: string;
       }): Promise<WorkbenchSession>;
       renameWorkbench(id: string, name: string): Promise<WorkbenchSession>;
+      listCreativeSessions(): Promise<CreativeSessionMeta[]>;
+      getActiveCreativeSessionId(): Promise<string>;
+      getCreativeSession(id: string): Promise<CreativeSession>;
+      createCreativeSession(name?: string): Promise<CreativeSession>;
+      deleteCreativeSession(
+        id: string,
+      ): Promise<{ activeId: string; sessions: CreativeSessionMeta[] }>;
+      setActiveCreativeSessionId(id: string): Promise<void>;
+      saveCreativeSessionData(payload: {
+        id: string;
+        selectedTagIds?: string[];
+        script?: CreativeSession['script'];
+        markdownText?: string;
+        batchSeed?: number;
+        editMode?: CreativeSession['editMode'];
+        name?: string;
+      }): Promise<CreativeSession>;
+      renameCreativeSession(id: string, name: string): Promise<CreativeSession>;
       aiAnalyze(request: AiAnalyzeRequest): Promise<AiAnalyzeResponse>;
       onAiAnalyzeProgress(
         callback: (info: {

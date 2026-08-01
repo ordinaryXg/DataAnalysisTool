@@ -1,13 +1,11 @@
-import { app } from 'electron';
-import fs from 'fs';
-import path from 'path';
 import { randomUUID } from 'crypto';
 import type {
-  WorkbenchIndex,
   WorkbenchSession,
   WorkbenchSessionMeta,
 } from '../../shared/workbench';
 import type { DiagnosisResult, SnapshotRow } from '../../shared/types';
+import type { AppDatabase } from '../db/database';
+import { kvGet, kvSet } from '../db/database';
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -40,71 +38,83 @@ function emptySession(partial?: Partial<WorkbenchSession>): WorkbenchSession {
   };
 }
 
-export class WorkbenchStore {
-  private readonly rootDir: string;
-  private readonly indexPath: string;
-  private index: WorkbenchIndex;
+type WbRow = {
+  id: string;
+  name: string;
+  source_file_name: string;
+  template_id: string;
+  row_count: number;
+  created_at: string;
+  updated_at: string;
+  payload_json: string;
+};
 
-  constructor(rootDir?: string) {
-    this.rootDir =
-      rootDir ?? path.join(app.getPath('userData'), 'workbenches');
-    this.indexPath = path.join(this.rootDir, 'index.json');
-    this.index = { activeId: '', sessions: [] };
+export class WorkbenchStore {
+  private readonly db: AppDatabase;
+
+  constructor(db: AppDatabase) {
+    this.db = db;
   }
 
   ensureDefaults(defaultTemplateId = ''): void {
-    if (!fs.existsSync(this.rootDir)) {
-      fs.mkdirSync(this.rootDir, { recursive: true });
-    }
-    if (!fs.existsSync(this.indexPath)) {
+    const count = (
+      this.db.prepare('SELECT COUNT(*) AS c FROM workbench_sessions').get() as {
+        c: number;
+      }
+    ).c;
+    if (count === 0) {
       const session = emptySession({
         name: '工作台 1',
         templateId: defaultTemplateId,
       });
       this.writeSession(session);
-      this.index = { activeId: session.id, sessions: [metaOf(session)] };
-      this.persistIndex();
+      kvSet(this.db, 'active_workbench_id', session.id);
       return;
     }
-    this.loadIndex();
-    if (this.index.sessions.length === 0) {
-      const session = emptySession({
-        name: '工作台 1',
-        templateId: defaultTemplateId,
-      });
-      this.writeSession(session);
-      this.index = { activeId: session.id, sessions: [metaOf(session)] };
-      this.persistIndex();
-      return;
-    }
-    if (!this.index.activeId || !this.index.sessions.some((s) => s.id === this.index.activeId)) {
-      this.index.activeId = this.index.sessions[0].id;
-      this.persistIndex();
+    const active = kvGet(this.db, 'active_workbench_id');
+    const list = this.list();
+    if (!active || !list.some((s) => s.id === active)) {
+      kvSet(this.db, 'active_workbench_id', list[0].id);
     }
   }
 
   list(): WorkbenchSessionMeta[] {
-    return this.index.sessions.map((s) => ({ ...s }));
+    const rows = this.db
+      .prepare(
+        `SELECT id, name, source_file_name, template_id, row_count, created_at, updated_at
+         FROM workbench_sessions ORDER BY created_at ASC`,
+      )
+      .all() as Omit<WbRow, 'payload_json'>[];
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      sourceFileName: r.source_file_name,
+      templateId: r.template_id,
+      rowCount: r.row_count,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
   }
 
   getActiveId(): string {
-    return this.index.activeId;
+    return kvGet(this.db, 'active_workbench_id') ?? '';
   }
 
   setActiveId(id: string): void {
-    if (!this.index.sessions.some((s) => s.id === id)) {
+    if (!this.list().some((s) => s.id === id)) {
       throw new Error(`工作台不存在：${id}`);
     }
-    this.index.activeId = id;
-    this.persistIndex();
+    kvSet(this.db, 'active_workbench_id', id);
   }
 
   get(id: string): WorkbenchSession {
-    const file = this.sessionPath(id);
-    if (!fs.existsSync(file)) {
+    const row = this.db
+      .prepare('SELECT payload_json FROM workbench_sessions WHERE id = ?')
+      .get(id) as { payload_json: string } | undefined;
+    if (!row) {
       throw new Error(`工作台数据不存在：${id}`);
     }
-    const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as WorkbenchSession;
+    const raw = JSON.parse(row.payload_json) as WorkbenchSession;
     return {
       ...emptySession({ id }),
       ...raw,
@@ -114,19 +124,16 @@ export class WorkbenchStore {
   }
 
   create(name?: string, templateId = ''): WorkbenchSession {
-    const n = this.index.sessions.length + 1;
+    const n = this.list().length + 1;
     const session = emptySession({
       name: name?.trim() || `工作台 ${n}`,
       templateId,
     });
     this.writeSession(session);
-    this.index.sessions.push(metaOf(session));
-    this.index.activeId = session.id;
-    this.persistIndex();
+    kvSet(this.db, 'active_workbench_id', session.id);
     return session;
   }
 
-  /** 更新并持久化完整会话（导入/重分析后调用） */
   save(session: WorkbenchSession): WorkbenchSession {
     const next: WorkbenchSession = {
       ...session,
@@ -134,11 +141,6 @@ export class WorkbenchStore {
       updatedAt: nowIso(),
     };
     this.writeSession(next);
-    const idx = this.index.sessions.findIndex((s) => s.id === next.id);
-    const meta = metaOf(next);
-    if (idx >= 0) this.index.sessions[idx] = meta;
-    else this.index.sessions.push(meta);
-    this.persistIndex();
     return next;
   }
 
@@ -168,73 +170,66 @@ export class WorkbenchStore {
   }
 
   remove(id: string): { activeId: string; sessions: WorkbenchSessionMeta[] } {
-    if (!this.index.sessions.some((s) => s.id === id)) {
+    if (!this.list().some((s) => s.id === id)) {
       throw new Error(`工作台不存在：${id}`);
     }
 
-    const templateId = (() => {
-      try {
-        return this.get(id).templateId;
-      } catch {
-        return '';
-      }
-    })();
-
-    this.index.sessions = this.index.sessions.filter((s) => s.id !== id);
-    const file = this.sessionPath(id);
-    if (fs.existsSync(file)) {
-      try {
-        fs.unlinkSync(file);
-      } catch {
-        // 忽略占用中的文件，索引已去掉即可
-      }
+    let templateId = '';
+    try {
+      templateId = this.get(id).templateId;
+    } catch {
+      /* ignore */
     }
 
-    if (this.index.sessions.length === 0) {
+    this.db.prepare('DELETE FROM workbench_sessions WHERE id = ?').run(id);
+    const remaining = this.list();
+
+    if (remaining.length === 0) {
       const fresh = emptySession({
         name: '工作台 1',
         templateId,
       });
       this.writeSession(fresh);
-      this.index = { activeId: fresh.id, sessions: [metaOf(fresh)] };
-      this.persistIndex();
+      kvSet(this.db, 'active_workbench_id', fresh.id);
       return { activeId: fresh.id, sessions: this.list() };
     }
 
-    if (this.index.activeId === id || !this.index.sessions.some((s) => s.id === this.index.activeId)) {
-      this.index.activeId = this.index.sessions[0].id;
+    const active = this.getActiveId();
+    if (active === id || !remaining.some((s) => s.id === active)) {
+      kvSet(this.db, 'active_workbench_id', remaining[0].id);
     }
-    this.persistIndex();
-    return { activeId: this.index.activeId, sessions: this.list() };
-  }
-
-  private sessionPath(id: string): string {
-    return path.join(this.rootDir, `${id}.json`);
+    return { activeId: this.getActiveId(), sessions: this.list() };
   }
 
   private writeSession(session: WorkbenchSession): void {
-    if (!fs.existsSync(this.rootDir)) {
-      fs.mkdirSync(this.rootDir, { recursive: true });
-    }
     const toWrite: WorkbenchSession = {
       ...session,
       rowCount: session.rows.length,
     };
-    fs.writeFileSync(this.sessionPath(session.id), JSON.stringify(toWrite), 'utf8');
-  }
-
-  private loadIndex(): void {
-    const raw = JSON.parse(fs.readFileSync(this.indexPath, 'utf8')) as WorkbenchIndex;
-    this.index = {
-      activeId: typeof raw.activeId === 'string' ? raw.activeId : '',
-      sessions: Array.isArray(raw.sessions) ? raw.sessions : [],
-    };
-  }
-
-  private persistIndex(): void {
-    if (!fs.existsSync(this.rootDir)) {
-      fs.mkdirSync(this.rootDir, { recursive: true });
-    }
-    fs.writeFileSync(this.indexPath, JSON.stringify(this.index, null, 2), 'utf8');
+    const meta = metaOf(toWrite);
+    this.db
+      .prepare(
+        `INSERT INTO workbench_sessions
+          (id, name, source_file_name, template_id, row_count, created_at, updated_at, payload_json)
+         VALUES
+          (@id, @name, @source_file_name, @template_id, @row_count, @created_at, @updated_at, @payload_json)
+         ON CONFLICT(id) DO UPDATE SET
+          name = excluded.name,
+          source_file_name = excluded.source_file_name,
+          template_id = excluded.template_id,
+          row_count = excluded.row_count,
+          updated_at = excluded.updated_at,
+          payload_json = excluded.payload_json`,
+      )
+      .run({
+        id: meta.id,
+        name: meta.name,
+        source_file_name: meta.sourceFileName,
+        template_id: meta.templateId,
+        row_count: meta.rowCount,
+        created_at: meta.createdAt,
+        updated_at: meta.updatedAt,
+        payload_json: JSON.stringify(toWrite),
+      });
   }
 }

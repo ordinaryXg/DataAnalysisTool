@@ -1,4 +1,9 @@
-import type { AiAnalyzeMode, AiRoleId } from '../../../shared/ai';
+import type {
+  AiAnalyzeMode,
+  AiRoleId,
+  AiRolePromptOverrides,
+  AiRolePromptPair,
+} from '../../../shared/ai';
 import {
   CREATIVE_PLANNER_SYSTEM_PROMPT,
   CREATIVE_PLANNER_PORTFOLIO_SYSTEM_PROMPT,
@@ -8,13 +13,40 @@ import {
   UA_PLACEMENT_PORTFOLIO_SYSTEM_PROMPT,
 } from './ua-placement';
 
-export function getSystemPrompt(role: AiRoleId, mode: AiAnalyzeMode = 'single'): string {
-  if (mode === 'portfolio') {
-    return role === 'ua_placement'
-      ? UA_PLACEMENT_PORTFOLIO_SYSTEM_PROMPT
-      : CREATIVE_PLANNER_PORTFOLIO_SYSTEM_PROMPT;
+const BUILTIN: Record<AiRoleId, AiRolePromptPair> = {
+  ua_placement: {
+    single: UA_PLACEMENT_SYSTEM_PROMPT,
+    portfolio: UA_PLACEMENT_PORTFOLIO_SYSTEM_PROMPT,
+  },
+  creative_planner: {
+    single: CREATIVE_PLANNER_SYSTEM_PROMPT,
+    portfolio: CREATIVE_PLANNER_PORTFOLIO_SYSTEM_PROMPT,
+  },
+};
+
+/** 内置默认（供设置页「恢复默认」） */
+export function getDefaultRolePrompts(): Record<AiRoleId, AiRolePromptPair> {
+  return {
+    ua_placement: { ...BUILTIN.ua_placement },
+    creative_planner: { ...BUILTIN.creative_planner },
+  };
+}
+
+export function getBuiltinSystemPrompt(role: AiRoleId, mode: AiAnalyzeMode = 'single'): string {
+  return mode === 'portfolio' ? BUILTIN[role].portfolio : BUILTIN[role].single;
+}
+
+/**
+ * 解析 system prompt：overrides 中非空字符串优先，否则内置默认。
+ */
+export function getSystemPrompt(
+  role: AiRoleId,
+  mode: AiAnalyzeMode = 'single',
+  overrides?: AiRolePromptOverrides | null,
+): string {
+  const custom = overrides?.[role]?.[mode];
+  if (typeof custom === 'string' && custom.trim()) {
+    return custom;
   }
-  return role === 'ua_placement'
-    ? UA_PLACEMENT_SYSTEM_PROMPT
-    : CREATIVE_PLANNER_SYSTEM_PROMPT;
+  return getBuiltinSystemPrompt(role, mode);
 }

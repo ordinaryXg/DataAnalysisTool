@@ -7,16 +7,36 @@ import type { AiAnalyzeRequest, AiAnalyzeResponse } from '../shared/ai';
 import { assertImportFileAllowed } from '../shared/import-limits';
 import { mergeAppSettings, type AppSettings } from '../shared/settings';
 import type { DiagnosisResult, SnapshotRow, StrategyTemplate } from '../shared/types';
+import type {
+  CreativeSession,
+  CreativeSessionMeta,
+} from '../shared/creative-session';
 import type { WorkbenchSession, WorkbenchSessionMeta } from '../shared/workbench';
 import { exportDiagnosisToXlsx } from './io/export-results';
 import { importFileBuffer, importFileFromPath } from './io/import-file';
+import { openDatabase, type AppDatabase } from './db/database';
+import { migrateFromJsonIfNeeded } from './db/migrate-from-json';
+import { CreativeSessionStore } from './stores/creative-session-store';
 import { SettingsStore } from './stores/settings-store';
 import { TemplateStore } from './stores/template-store';
 import { WorkbenchStore } from './stores/workbench-store';
 
-const store = new TemplateStore();
-const workbenchStore = new WorkbenchStore();
-const settingsStore = new SettingsStore();
+let db: AppDatabase;
+let store: TemplateStore;
+let workbenchStore: WorkbenchStore;
+let creativeSessionStore: CreativeSessionStore;
+let settingsStore: SettingsStore;
+
+function initStores(): void {
+  if (db) return;
+  const userDataDir = app.getPath('userData');
+  db = openDatabase(path.join(userDataDir, 'app.db'));
+  migrateFromJsonIfNeeded(db, userDataDir);
+  store = new TemplateStore(db);
+  workbenchStore = new WorkbenchStore(db);
+  creativeSessionStore = new CreativeSessionStore(db);
+  settingsStore = new SettingsStore(db);
+}
 
 function getParentWindow(): BrowserWindow | undefined {
   return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
@@ -31,8 +51,10 @@ function toImportResponse(imported: ReturnType<typeof importFileFromPath>) {
 }
 
 export function registerIpcHandlers(): void {
+  initStores();
   store.ensureDefaults();
   workbenchStore.ensureDefaults(store.getActiveId());
+  creativeSessionStore.ensureDefaults();
   settingsStore.load();
 
   ipcMain.handle('get-settings', async (): Promise<AppSettings> => {
@@ -244,6 +266,65 @@ export function registerIpcHandlers(): void {
     },
   );
 
+  ipcMain.handle('list-creative-sessions', async (): Promise<CreativeSessionMeta[]> => {
+    return creativeSessionStore.list();
+  });
+
+  ipcMain.handle('get-active-creative-session-id', async (): Promise<string> => {
+    return creativeSessionStore.getActiveId();
+  });
+
+  ipcMain.handle(
+    'get-creative-session',
+    async (_event, id: string): Promise<CreativeSession> => {
+      return creativeSessionStore.get(id);
+    },
+  );
+
+  ipcMain.handle(
+    'create-creative-session',
+    async (_event, name?: string): Promise<CreativeSession> => {
+      return creativeSessionStore.create(name);
+    },
+  );
+
+  ipcMain.handle('delete-creative-session', async (_event, id: string) => {
+    return creativeSessionStore.remove(id);
+  });
+
+  ipcMain.handle(
+    'set-active-creative-session-id',
+    async (_event, id: string): Promise<void> => {
+      creativeSessionStore.setActiveId(id);
+    },
+  );
+
+  ipcMain.handle(
+    'save-creative-session-data',
+    async (
+      _event,
+      payload: {
+        id: string;
+        selectedTagIds?: string[];
+        script?: CreativeSession['script'];
+        markdownText?: string;
+        batchSeed?: number;
+        editMode?: CreativeSession['editMode'];
+        name?: string;
+      },
+    ): Promise<CreativeSession> => {
+      const { id, ...rest } = payload;
+      return creativeSessionStore.updateData(id, rest);
+    },
+  );
+
+  ipcMain.handle(
+    'rename-creative-session',
+    async (_event, id: string, name: string): Promise<CreativeSession> => {
+      return creativeSessionStore.rename(id, name);
+    },
+  );
+
   ipcMain.handle(
     'ai-analyze',
     async (event, request: AiAnalyzeRequest): Promise<AiAnalyzeResponse> => {
@@ -265,6 +346,7 @@ export function registerIpcHandlers(): void {
         baseUrl: settings.aiBaseUrl,
         model: settings.aiModel,
         reasoningEffort: settings.aiReasoningEffort,
+        promptOverrides: settings.aiRolePrompts,
         onProgress: (info) => {
           if (!event.sender.isDestroyed()) {
             event.sender.send('ai-analyze-progress', info);

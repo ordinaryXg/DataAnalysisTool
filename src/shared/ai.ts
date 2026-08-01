@@ -31,6 +31,15 @@ export const PORTFOLIO_DETAIL_MAX = 80;
 /** 分析模式：单条 vs 整表组合 */
 export type AiAnalyzeMode = 'single' | 'portfolio';
 
+/** 角色 system prompt：单条 / 全体各一套 */
+export type AiRolePromptPair = {
+  single: string;
+  portfolio: string;
+};
+
+/** 用户自定义角色 prompt（空串表示使用内置默认） */
+export type AiRolePromptOverrides = Partial<Record<AiRoleId, AiRolePromptPair>>;
+
 /** 流式增量（主进程 → 渲染进程） */
 export type AiAnalyzeStreamEvent = {
   /** 正文增量 */
@@ -69,6 +78,15 @@ export type AiAnalyzeResponse = {
   role: AiRoleId;
   model: string;
   items: AiAnalyzeItemResult[];
+};
+
+/** 单条素材上持久化的 AI 分析结论 */
+export type AiInsightRecord = {
+  role: AiRoleId;
+  text: string;
+  reasoningContent?: string;
+  model: string;
+  analyzedAt: string;
 };
 
 export function isAiRoleId(v: unknown): v is AiRoleId {

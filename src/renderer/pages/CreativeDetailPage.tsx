@@ -1,12 +1,32 @@
-import React, { useMemo } from 'react';
-import { Alert, Button, Card, Col, Descriptions, Empty, Row, Space, Table, Tag, Typography } from 'antd';
+import React, { useMemo, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  Collapse,
+  Descriptions,
+  Empty,
+  Row,
+  Segmented,
+  Space,
+  Table,
+  Tag,
+  Typography,
+} from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useNavigate, useParams } from 'react-router-dom';
-import { confidenceTagColor, formatConfidenceScore } from '../../modules/diagnosis';
+import {
+  confidenceTagColor,
+  formatConfidenceScore,
+  funnelInsightLabel,
+} from '../../modules/diagnosis';
+import { AI_ROLE_OPTIONS, type AiRoleId } from '../../shared/ai';
 import { RATE_METRIC_KEYS, metricFieldLabel } from '../../shared/schema';
 import type { MetricEvidence, MetricKey, SnapshotRow } from '../../shared/types';
 import { ActionTag } from '../components/ActionTag';
+import { SimpleMarkdown } from '../components/SimpleMarkdown';
 import { useAnalysisStore } from '../store/analysis-store';
 
 const { Title, Text, Paragraph } = Typography;
@@ -80,6 +100,17 @@ export const CreativeDetailPage: React.FC = () => {
     return results[index];
   }, [index, results]);
 
+  const insightRoles = useMemo(() => {
+    const map = record?.aiInsights ?? {};
+    return AI_ROLE_OPTIONS.map((o) => o.value).filter((role) => Boolean(map[role]?.text));
+  }, [record?.aiInsights]);
+  const [aiRoleTab, setAiRoleTab] = useState<AiRoleId | null>(null);
+  const activeAiRole: AiRoleId | null =
+    aiRoleTab && insightRoles.includes(aiRoleTab)
+      ? aiRoleTab
+      : insightRoles[0] ?? null;
+  const activeInsight = activeAiRole ? record?.aiInsights?.[activeAiRole] : undefined;
+
   if (!record) {
     return (
       <div className="page-shell page-shell-scroll">
@@ -112,12 +143,60 @@ export const CreativeDetailPage: React.FC = () => {
           </div>
         </Space>
 
+        <Card size="small" title="AI 分析">
+          {insightRoles.length === 0 || !activeInsight ? (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description="暂无 AI 分析，请在工作台对该素材点「AI」"
+            />
+          ) : (
+            <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+              {insightRoles.length > 1 ? (
+                <Segmented
+                  value={activeAiRole ?? undefined}
+                  onChange={(v) => setAiRoleTab(v as AiRoleId)}
+                  options={insightRoles.map((role) => ({
+                    value: role,
+                    label: AI_ROLE_OPTIONS.find((o) => o.value === role)?.label ?? role,
+                  }))}
+                />
+              ) : (
+                <Text type="secondary">
+                  {AI_ROLE_OPTIONS.find((o) => o.value === activeAiRole)?.label ?? activeAiRole}
+                </Text>
+              )}
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                {activeInsight.model}
+                {activeInsight.analyzedAt
+                  ? ` · ${new Date(activeInsight.analyzedAt).toLocaleString()}`
+                  : ''}
+              </Text>
+              <SimpleMarkdown text={activeInsight.text} />
+              {activeInsight.reasoningContent ? (
+                <Collapse
+                  items={[
+                    {
+                      key: 'reasoning',
+                      label: '思考过程',
+                      children: (
+                        <Paragraph type="secondary" style={{ whiteSpace: 'pre-wrap', marginBottom: 0 }}>
+                          {activeInsight.reasoningContent}
+                        </Paragraph>
+                      ),
+                    },
+                  ]}
+                />
+              ) : null}
+            </Space>
+          )}
+        </Card>
+
         <Card size="small" title="诊断结论">
           <Space direction="vertical" size="small" style={{ width: '100%' }}>
             <Space wrap>
               <ActionTag action={record.action} label={record.actionLabel} />
               <Tag color={confidenceTagColor(conf)}>置信度 {conf}</Tag>
-              <Tag>{record.funnelInsightLabel}</Tag>
+              <Tag>{funnelInsightLabel(record.funnelInsight)}</Tag>
               <Tag color={record.efficiency === 'pass' ? 'success' : record.efficiency === 'fail' ? 'error' : 'default'}>
                 效率层：{record.efficiency === 'pass' ? '达标' : record.efficiency === 'fail' ? '未达标' : '无法判定'}
               </Tag>

@@ -1,6 +1,7 @@
 import { message } from 'antd';
 import { create } from 'zustand';
 import { assertImportFileAllowed } from '../../shared/import-limits';
+import type { AiInsightRecord } from '../../shared/ai';
 import type { AppSettings } from '../../shared/settings';
 import type { ActionCode, DiagnosisResult, SnapshotRow, StrategyTemplate } from '../../shared/types';
 import type { WorkbenchSession, WorkbenchSessionMeta } from '../../shared/workbench';
@@ -45,6 +46,8 @@ type AnalysisState = {
   setPageSize: (size: 10 | 20 | 50 | 100) => void;
   applySettingsPrefs: (settings: AppSettings) => void;
   drillToListByAction: (action: ActionCode) => void;
+  /** 将单条 AI 结论合并进 results[index] 并持久化 */
+  saveAiInsight: (index: number, insight: AiInsightRecord) => Promise<void>;
 };
 
 function applySessionToState(
@@ -412,4 +415,28 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
       actionFilter: action,
       viewMode: 'list',
     }),
+
+  saveAiInsight: async (index, insight) => {
+    const { results, rows, activeTemplateId, sourceFileName } = get();
+    if (index < 0 || index >= results.length) {
+      throw new Error('素材索引无效，无法保存 AI 分析');
+    }
+    const next = results.map((r, i) => {
+      if (i !== index) return r;
+      return {
+        ...r,
+        aiInsights: {
+          ...(r.aiInsights ?? {}),
+          [insight.role]: insight,
+        },
+      };
+    });
+    set({ results: next });
+    await persistCurrentData(get, set, {
+      rows,
+      results: next,
+      templateId: activeTemplateId,
+      sourceFileName,
+    });
+  },
 }));

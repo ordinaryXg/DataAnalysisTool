@@ -79,6 +79,78 @@ export const CREATIVE_MATRIX: Record<
   },
 };
 
+export type RankedHook = {
+  hook: string;
+  /** 0–100，相对当前品类×市场的推荐度 */
+  score: number;
+};
+
+/** 矩阵内全部钩子（去重，顺序稳定） */
+export function listAllCreativeHooks(): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const market of MARKET_ORDER) {
+    for (const genre of GENRE_ORDER) {
+      const cell = CREATIVE_MATRIX[market][genre];
+      for (const h of [cell.hook, ...cell.variants]) {
+        if (!seen.has(h)) {
+          seen.add(h);
+          out.push(h);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * 全量钩子按当前品类×市场推荐度降序。
+ * 打分：本格主钩子 100；本格备选 90/85/80；同品类其他市场主钩 70；
+ * 同品类备选 55；同市场其他品类主钩 45；同市场备选 35；其余 20。
+ */
+export function rankHooksForContext(
+  market: CreativeMarket,
+  genre: CreativeGenre,
+): RankedHook[] {
+  const scores = new Map<string, number>();
+  const bump = (hook: string, score: number) => {
+    const prev = scores.get(hook) ?? 0;
+    if (score > prev) scores.set(hook, score);
+  };
+
+  for (const h of listAllCreativeHooks()) {
+    bump(h, 20);
+  }
+
+  for (const m of MARKET_ORDER) {
+    for (const g of GENRE_ORDER) {
+      const cell = CREATIVE_MATRIX[m][g];
+      const sameGenre = g === genre;
+      const sameMarket = m === market;
+      const exact = sameGenre && sameMarket;
+
+      if (exact) {
+        bump(cell.hook, 100);
+        cell.variants.forEach((v, i) => bump(v, Math.max(80, 90 - i * 5)));
+        continue;
+      }
+      if (sameGenre) {
+        bump(cell.hook, 70);
+        cell.variants.forEach((v) => bump(v, 55));
+        continue;
+      }
+      if (sameMarket) {
+        bump(cell.hook, 45);
+        cell.variants.forEach((v) => bump(v, 35));
+      }
+    }
+  }
+
+  return [...scores.entries()]
+    .map(([hook, score]) => ({ hook, score }))
+    .sort((a, b) => b.score - a.score || a.hook.localeCompare(b.hook, 'zh'));
+}
+
 export const DEFAULT_TRACKING_EVENTS: { timing: string; event: string }[] = [
   { timing: '加载的时候', event: 'LOADING' },
   { timing: '加载完毕', event: 'LOADED' },

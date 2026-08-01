@@ -4,6 +4,7 @@ import {
   type AiAnalyzeItemResult,
   type AiAnalyzeStreamEvent,
   type AiReasoningEffort,
+  type AiRolePromptOverrides,
 } from '../../shared/ai';
 import { buildPortfolioUserPrompt, buildUserPrompt } from './build-prompt';
 import { deepseekChatCompletionStream } from './deepseek-client';
@@ -19,6 +20,8 @@ export type AnalyzeWithDeepSeekConfig = {
   baseUrl: string;
   model: string;
   reasoningEffort: AiReasoningEffort;
+  /** 设置页自定义角色 prompt */
+  promptOverrides?: AiRolePromptOverrides | null;
   /** 批量时每条之间的间隔，降低限流风险 */
   pauseMs?: number;
   /** 单条超时（毫秒） */
@@ -89,7 +92,7 @@ export async function analyzeMaterialsWithDeepSeek(
       creative: PORTFOLIO_CREATIVE_LABEL,
       phase: 'start',
     });
-    const system = getSystemPrompt(request.role, 'portfolio');
+    const system = getSystemPrompt(request.role, 'portfolio', config.promptOverrides);
     const user = buildPortfolioUserPrompt(request.results, {
       templateName: request.templateName,
     });
@@ -145,7 +148,7 @@ export async function analyzeMaterialsWithDeepSeek(
   const slice = request.results.slice(0, AI_ANALYZE_HARD_MAX_ITEMS);
   const truncated = request.results.length > slice.length;
 
-  const system = getSystemPrompt(request.role, 'single');
+  const system = getSystemPrompt(request.role, 'single', config.promptOverrides);
   const items: AiAnalyzeItemResult[] = [];
   const pauseMs = config.pauseMs ?? 300;
   const timeoutMs =
