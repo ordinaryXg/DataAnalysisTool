@@ -1,5 +1,8 @@
+import { PORTFOLIO_DETAIL_MAX } from '../../shared/ai';
 import { METRIC_FIELD_CATALOG, RATE_METRIC_KEYS } from '../../shared/schema';
 import type { DiagnosisResult, MetricKey, SnapshotRow } from '../../shared/types';
+
+export { PORTFOLIO_DETAIL_MAX };
 
 const METRIC_LABEL = Object.fromEntries(
   METRIC_FIELD_CATALOG.map((m) => [m.key, m.label]),
@@ -83,8 +86,6 @@ export function buildUserPrompt(
     .filter((line) => line != null)
     .join('\n');
 }
-
-export const PORTFOLIO_DETAIL_MAX = 80;
 
 function countBy<T extends string>(items: T[]): Record<string, number> {
   const out: Record<string, number> = {};

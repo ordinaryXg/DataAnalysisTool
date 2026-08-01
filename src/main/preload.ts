@@ -1,5 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AiAnalyzeRequest, AiAnalyzeResponse } from '../shared/ai';
+import type {
+  AiAnalyzeRequest,
+  AiAnalyzeResponse,
+  AiAnalyzeStreamEvent,
+} from '../shared/ai';
 import type { AppSettings } from '../shared/settings';
 import type { DiagnosisResult, SnapshotRow, StrategyTemplate } from '../shared/types';
 import type { WorkbenchSession, WorkbenchSessionMeta } from '../shared/workbench';
@@ -87,6 +91,15 @@ const api = {
     ipcRenderer.on('ai-analyze-progress', listener);
     return () => {
       ipcRenderer.removeListener('ai-analyze-progress', listener);
+    };
+  },
+  onAiAnalyzeStream: (callback: (event: AiAnalyzeStreamEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: AiAnalyzeStreamEvent) => {
+      callback(payload);
+    };
+    ipcRenderer.on('ai-analyze-stream', listener);
+    return () => {
+      ipcRenderer.removeListener('ai-analyze-stream', listener);
     };
   },
 };

@@ -1178,3 +1178,16 @@ body::after {
   color: var(--ag-text);
 }
 
+.ai-stream-caret {
+  display: inline-block;
+  margin-left: 1px;
+  color: var(--ag-accent-bright, #6aa3c8);
+  animation: ai-caret-blink 1s step-end infinite;
+}
+
+@keyframes ai-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+

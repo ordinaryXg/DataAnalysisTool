@@ -25,8 +25,22 @@ export const AI_ROLE_OPTIONS: { value: AiRoleId; label: string; desc: string }[]
 export const DEEPSEEK_DEFAULT_BASE_URL = 'https://api.deepseek.com';
 export const DEEPSEEK_DEFAULT_MODEL = 'deepseek-v4-flash';
 
+/** 整表明细抽样上限（聚合统计仍用全量） */
+export const PORTFOLIO_DETAIL_MAX = 80;
+
 /** 分析模式：单条 vs 整表组合 */
 export type AiAnalyzeMode = 'single' | 'portfolio';
+
+/** 流式增量（主进程 → 渲染进程） */
+export type AiAnalyzeStreamEvent = {
+  /** 正文增量 */
+  deltaText?: string;
+  /** 思考过程增量 */
+  deltaReasoning?: string;
+  phase: 'reasoning' | 'content' | 'done' | 'error';
+  error?: string;
+  model?: string;
+};
 
 export type AiAnalyzeRequest = {
   /** 一条或多条诊断结果；批量时按序分析 */

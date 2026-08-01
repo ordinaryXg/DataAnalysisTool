@@ -6,6 +6,7 @@ const chatMock = jest.fn().mockResolvedValue({
 
 jest.mock('../../../src/modules/ai/deepseek-client', () => ({
   deepseekChatCompletion: (...args: unknown[]) => chatMock(...args),
+  deepseekChatCompletionStream: (...args: unknown[]) => chatMock(...args),
 }));
 
 import { analyzeMaterialsWithDeepSeek } from '../../../src/modules/ai/analyze';

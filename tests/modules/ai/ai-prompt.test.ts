@@ -1,9 +1,6 @@
-import {
-  buildPortfolioUserPrompt,
-  buildUserPrompt,
-  PORTFOLIO_DETAIL_MAX,
-} from '../../../src/modules/ai/build-prompt';
+import { buildPortfolioUserPrompt, buildUserPrompt } from '../../../src/modules/ai/build-prompt';
 import { getSystemPrompt } from '../../../src/modules/ai/prompts/roles';
+import { PORTFOLIO_DETAIL_MAX } from '../../../src/shared/ai';
 import { mergeAppSettings } from '../../../src/shared/settings';
 import type { DiagnosisResult } from '../../../src/shared/types';
 

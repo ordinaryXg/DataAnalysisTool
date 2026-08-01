@@ -62,6 +62,7 @@ declare global {
           error?: string;
         }) => void,
       ): () => void;
+      onAiAnalyzeStream(callback: (event: import('../shared/ai').AiAnalyzeStreamEvent) => void): () => void;
     };
   }
 }

@@ -270,6 +270,11 @@ export function registerIpcHandlers(): void {
             event.sender.send('ai-analyze-progress', info);
           }
         },
+        onStream: (chunk) => {
+          if (!event.sender.isDestroyed()) {
+            event.sender.send('ai-analyze-stream', chunk);
+          }
+        },
       });
     },
   );

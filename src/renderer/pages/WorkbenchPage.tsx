@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Modal, Segmented, Select, Space, Table, Tag, Typography, message } from 'antd';
+import { Alert, Button, Segmented, Select, Space, Table, Tag, Typography, message } from 'antd';
 import { EyeOutlined, RobotOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useNavigate } from 'react-router-dom';
-import { PORTFOLIO_DETAIL_MAX } from '../../modules/ai';
 import { confidenceTagColor, formatConfidenceScore } from '../../modules/diagnosis';
 import {
   AI_ROLE_OPTIONS,
+  PORTFOLIO_DETAIL_MAX,
   type AiAnalyzeMode,
   type AiAnalyzeResponse,
   type AiRoleId,
@@ -77,10 +77,14 @@ export const WorkbenchPage: React.FC = () => {
 
   const [aiRole, setAiRole] = useState<AiRoleId>('ua_placement');
   const [aiOpen, setAiOpen] = useState(false);
+  const [aiWide, setAiWide] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResponse, setAiResponse] = useState<AiAnalyzeResponse | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiProgress, setAiProgress] = useState<AiProgressInfo | null>(null);
+  const [aiStreamText, setAiStreamText] = useState('');
+  const [aiStreamReasoning, setAiStreamReasoning] = useState('');
+  const [aiStreamPhaseLabel, setAiStreamPhaseLabel] = useState<string | undefined>();
 
   useEffect(() => {
     void (async () => {
@@ -99,39 +103,58 @@ export const WorkbenchPage: React.FC = () => {
         message.warning('没有可分析的素材');
         return;
       }
-
-      if (mode === 'portfolio' && targets.length > PORTFOLIO_DETAIL_MAX) {
-        const ok = await new Promise<boolean>((resolve) => {
-          Modal.confirm({
-            title: '整表 AI 分析',
-            content: `当前共 ${targets.length} 条。将进行一次整表组合分析（明细可能抽样至约 ${PORTFOLIO_DETAIL_MAX} 行，分布统计仍基于全量）。`,
-            okText: '开始分析',
-            cancelText: '取消',
-            onOk: () => resolve(true),
-            onCancel: () => resolve(false),
-          });
-        });
-        if (!ok) return;
+      if (aiLoading) {
+        message.info('已有分析进行中，请稍候');
+        return;
       }
 
+      // 先打开弹窗，避免确认框/IPC 等待造成「点击无反应」
       const templateName = templates.find((t) => t.id === activeTemplateId)?.name;
+      setAiWide(mode === 'single');
       setAiOpen(true);
       setAiLoading(true);
       setAiError(null);
       setAiResponse(null);
+      setAiStreamText('');
+      setAiStreamReasoning('');
+      setAiStreamPhaseLabel(
+        mode === 'portfolio' ? '正在进行整表 AI 分析…' : '正在连接 DeepSeek…',
+      );
       setAiProgress(
         mode === 'portfolio'
           ? { current: 1, total: 1, creative: '整表组合分析', phase: 'start' }
-          : { current: 1, total: 1, phase: 'start' },
+          : { current: 1, total: targets.length, phase: 'start' },
       );
 
-      const off = window.api.onAiAnalyzeProgress((info) => {
+      if (mode === 'portfolio' && targets.length > PORTFOLIO_DETAIL_MAX) {
+        message.info(
+          `共 ${targets.length} 条：将做一次整表分析（明细约抽样 ${PORTFOLIO_DETAIL_MAX} 行，分布仍基于全量）`,
+          4,
+        );
+      }
+
+      const offProgress = window.api.onAiAnalyzeProgress((info) => {
         setAiProgress(info);
+      });
+      const offStream = window.api.onAiAnalyzeStream((ev) => {
+        if (ev.deltaText) {
+          setAiStreamText((prev) => prev + ev.deltaText);
+          setAiStreamPhaseLabel('正在输出分析结论…');
+        }
+        if (ev.deltaReasoning) {
+          setAiStreamReasoning((prev) => prev + ev.deltaReasoning);
+          setAiStreamPhaseLabel('模型思考中…');
+        }
+        if (ev.phase === 'error' && ev.error) {
+          setAiError(ev.error);
+        }
       });
 
       try {
+        // 结构化克隆更稳妥，避免 IPC 携带不可序列化字段
+        const payload = JSON.parse(JSON.stringify(targets)) as DiagnosisResult[];
         const res = await window.api.aiAnalyze({
-          results: targets,
+          results: payload,
           role: aiRole,
           templateName,
           mode,
@@ -156,12 +179,14 @@ export const WorkbenchPage: React.FC = () => {
       } catch (err) {
         setAiError(err instanceof Error ? err.message : String(err));
       } finally {
-        off();
+        offProgress();
+        offStream();
         setAiLoading(false);
         setAiProgress(null);
+        setAiStreamPhaseLabel(undefined);
       }
     },
-    [activeTemplateId, aiRole, templates],
+    [activeTemplateId, aiLoading, aiRole, templates],
   );
 
   const baseColumns: ColumnsType<DiagnosisResult> = useMemo(
@@ -347,7 +372,7 @@ export const WorkbenchPage: React.FC = () => {
           ) : null}
         </Space>
 
-        {!isEmpty && safeViewMode === 'list' ? (
+        {!isEmpty ? (
           <Space wrap style={{ marginTop: 4 }}>
             <Select
               style={{ minWidth: 160 }}
@@ -365,13 +390,15 @@ export const WorkbenchPage: React.FC = () => {
               type="primary"
               icon={<RobotOutlined />}
               loading={aiLoading}
-              disabled={filtered.length === 0}
-              onClick={() => void runAiAnalyze(filtered, 'portfolio')}
+              disabled={filtered.length === 0 || aiLoading}
+              onClick={() => {
+                void runAiAnalyze(filtered, 'portfolio');
+              }}
             >
               全体AI分析
             </Button>
             <Text type="secondary" style={{ fontSize: 12 }}>
-              单轮 · DeepSeek · 角色可切换
+              整表一次 · 单条点表格「AI」· 支持流式输出
             </Text>
           </Space>
         ) : null}
@@ -448,10 +475,17 @@ export const WorkbenchPage: React.FC = () => {
         response={aiResponse}
         error={aiError}
         progress={aiProgress}
+        streamText={aiStreamText}
+        streamReasoning={aiStreamReasoning}
+        streamPhaseLabel={aiStreamPhaseLabel}
+        wide={aiWide}
         onClose={() => {
           if (!aiLoading) {
             setAiOpen(false);
             setAiProgress(null);
+            setAiStreamText('');
+            setAiStreamReasoning('');
+            setAiStreamPhaseLabel(undefined);
           }
         }}
       />

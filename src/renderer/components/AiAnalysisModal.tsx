@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Collapse, Modal, Progress, Spin, Typography } from 'antd';
 import { AI_ROLE_OPTIONS, type AiAnalyzeResponse, type AiRoleId } from '../../shared/ai';
 
@@ -19,6 +19,14 @@ type Props = {
   response: AiAnalyzeResponse | null;
   error: string | null;
   progress: AiProgressInfo | null;
+  /** 流式累计正文 */
+  streamText?: string;
+  /** 流式累计思考 */
+  streamReasoning?: string;
+  /** 当前流式阶段文案 */
+  streamPhaseLabel?: string;
+  /** 单条分析用更宽弹窗 */
+  wide?: boolean;
   onClose: () => void;
 };
 
@@ -70,6 +78,61 @@ function SimpleMarkdown({ text }: { text: string }) {
   );
 }
 
+function StreamPanel({
+  text,
+  reasoning,
+  phaseLabel,
+}: {
+  text: string;
+  reasoning: string;
+  phaseLabel?: string;
+}) {
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [text, reasoning]);
+
+  const hasContent = Boolean(text || reasoning);
+  return (
+    <div style={{ textAlign: 'left', marginTop: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <Spin size="small" />
+        <Text type="secondary">{phaseLabel || '正在生成…'}</Text>
+      </div>
+      {reasoning ? (
+        <Collapse
+          defaultActiveKey={text ? [] : ['reasoning']}
+          style={{ marginBottom: 12 }}
+          items={[
+            {
+              key: 'reasoning',
+              label: '思考过程（实时）',
+              children: (
+                <Paragraph type="secondary" style={{ whiteSpace: 'pre-wrap', marginBottom: 0 }}>
+                  {reasoning}
+                  <span className="ai-stream-caret">▍</span>
+                </Paragraph>
+              ),
+            },
+          ]}
+        />
+      ) : null}
+      {text ? (
+        <div>
+          <SimpleMarkdown text={text} />
+          <span className="ai-stream-caret">▍</span>
+        </div>
+      ) : null}
+      {!hasContent ? (
+        <Paragraph type="secondary" style={{ marginBottom: 0 }}>
+          已连接模型，等待首个 token…
+        </Paragraph>
+      ) : null}
+      <div ref={endRef} />
+    </div>
+  );
+}
+
 export const AiAnalysisModal: React.FC<Props> = ({
   open,
   loading,
@@ -77,6 +140,10 @@ export const AiAnalysisModal: React.FC<Props> = ({
   response,
   error,
   progress,
+  streamText = '',
+  streamReasoning = '',
+  streamPhaseLabel,
+  wide = false,
   onClose,
 }) => {
   const [activeKeys, setActiveKeys] = useState<string | string[]>(['0']);
@@ -94,42 +161,47 @@ export const AiAnalysisModal: React.FC<Props> = ({
       ? Math.round((progress.current / progress.total) * 100)
       : Math.max(0, Math.min(99, percent));
 
+  const isPortfolioProgress =
+    progress?.total === 1 && progress?.creative === '整表组合分析';
+  const defaultPhase =
+    streamPhaseLabel ||
+    (isPortfolioProgress
+      ? '正在进行整表 AI 分析…'
+      : progress
+        ? `正在分析 ${progress.current}/${progress.total}${
+            progress.creative ? `：${progress.creative}` : ''
+          }`
+        : '正在连接 DeepSeek…');
+
   return (
     <Modal
       open={open}
       title={title}
       onCancel={onClose}
       footer={null}
-      width={720}
+      width={wide ? 1080 : 880}
+      style={{ top: 40 }}
+      styles={{ body: { maxHeight: 'calc(100vh - 160px)', overflowY: 'auto' } }}
       destroyOnClose
       afterOpenChange={(v) => {
         if (v) setActiveKeys(['0']);
       }}
     >
       {loading ? (
-        <div style={{ textAlign: 'center', padding: '24px 0 8px' }}>
-          <Spin size="large" />
-          <div style={{ marginTop: 16 }}>
-            <Text>
-              {progress
-                ? progress.total === 1 && progress.creative === '整表组合分析'
-                  ? '正在进行整表 AI 分析…'
-                  : `正在分析 ${progress.current}/${progress.total}${
-                      progress.creative ? `：${progress.creative}` : ''
-                    }`
-                : '正在连接 DeepSeek…'}
-            </Text>
-          </div>
-          {progress ? (
-            <Progress
-              percent={displayPercent}
-              status={progress.phase === 'error' ? 'exception' : 'active'}
-              style={{ marginTop: 12, maxWidth: 400, marginInline: 'auto' }}
-            />
+        <div style={{ padding: '8px 0' }}>
+          {!streamText && !streamReasoning ? (
+            <div style={{ textAlign: 'center', marginBottom: 8 }}>
+              <Spin size="large" />
+              {progress ? (
+                <Progress
+                  percent={displayPercent}
+                  status={progress.phase === 'error' ? 'exception' : 'active'}
+                  style={{ marginTop: 12, maxWidth: 400, marginInline: 'auto' }}
+                />
+              ) : null}
+            </div>
           ) : null}
-          <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
-            思考模式较慢属正常；单条通常数十秒到数分钟。可在设置中改为 Flash + High 以加快速度。
-          </Paragraph>
+          <StreamPanel text={streamText} reasoning={streamReasoning} phaseLabel={defaultPhase} />
         </div>
       ) : null}
 

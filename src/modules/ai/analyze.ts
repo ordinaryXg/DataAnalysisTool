@@ -2,10 +2,11 @@ import {
   type AiAnalyzeRequest,
   type AiAnalyzeResponse,
   type AiAnalyzeItemResult,
+  type AiAnalyzeStreamEvent,
   type AiReasoningEffort,
 } from '../../shared/ai';
 import { buildPortfolioUserPrompt, buildUserPrompt } from './build-prompt';
-import { deepseekChatCompletion } from './deepseek-client';
+import { deepseekChatCompletionStream } from './deepseek-client';
 import { getSystemPrompt } from './prompts/roles';
 
 /** 单次请求硬上限，防止误点「全体」卡死（仅 single 多条兼容路径） */
@@ -29,13 +30,45 @@ export type AnalyzeWithDeepSeekConfig = {
     phase: 'start' | 'done' | 'error';
     error?: string;
   }) => void;
+  /** 流式正文/思考增量 */
+  onStream?: (event: AiAnalyzeStreamEvent) => void;
 };
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** 单轮分析：对每条素材各调用一次 Chat Completions（无多轮历史）；portfolio 整表一次调用 */
+async function runStreamedCompletion(
+  messages: Parameters<typeof deepseekChatCompletionStream>[0],
+  config: AnalyzeWithDeepSeekConfig,
+  timeoutMs: number,
+) {
+  return deepseekChatCompletionStream(messages, {
+    apiKey: config.apiKey,
+    baseUrl: config.baseUrl,
+    model: config.model,
+    reasoningEffort: config.reasoningEffort,
+    timeoutMs,
+    onStreamDelta: (delta) => {
+      if (delta.reasoningContent) {
+        config.onStream?.({
+          deltaReasoning: delta.reasoningContent,
+          phase: 'reasoning',
+          model: delta.model,
+        });
+      }
+      if (delta.content) {
+        config.onStream?.({
+          deltaText: delta.content,
+          phase: 'content',
+          model: delta.model,
+        });
+      }
+    },
+  });
+}
+
+/** 单轮分析：single 可多条；portfolio 整表一次调用。均走流式以便 UI 实时反馈 */
 export async function analyzeMaterialsWithDeepSeek(
   request: AiAnalyzeRequest,
   config: AnalyzeWithDeepSeekConfig,
@@ -64,19 +97,15 @@ export async function analyzeMaterialsWithDeepSeek(
       config.timeoutMs ??
       (config.reasoningEffort === 'max' ? 300_000 : 180_000);
     try {
-      const completion = await deepseekChatCompletion(
+      const completion = await runStreamedCompletion(
         [
           { role: 'system', content: system },
           { role: 'user', content: user },
         ],
-        {
-          apiKey: config.apiKey,
-          baseUrl: config.baseUrl,
-          model: config.model,
-          reasoningEffort: config.reasoningEffort,
-          timeoutMs,
-        },
+        config,
+        timeoutMs,
       );
+      config.onStream?.({ phase: 'done', model: completion.model });
       config.onProgress?.({
         current: 1,
         total: 1,
@@ -97,6 +126,7 @@ export async function analyzeMaterialsWithDeepSeek(
       };
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
+      config.onStream?.({ phase: 'error', error });
       config.onProgress?.({
         current: 1,
         total: 1,
@@ -120,7 +150,7 @@ export async function analyzeMaterialsWithDeepSeek(
   const pauseMs = config.pauseMs ?? 300;
   const timeoutMs =
     config.timeoutMs ??
-    (config.reasoningEffort === 'max' ? 300_000 : 120_000);
+    (config.reasoningEffort === 'max' ? 300_000 : 180_000);
   let lastModel = config.model;
 
   for (let i = 0; i < slice.length; i += 1) {
@@ -147,20 +177,16 @@ export async function analyzeMaterialsWithDeepSeek(
     });
 
     try {
-      const completion = await deepseekChatCompletion(
+      const completion = await runStreamedCompletion(
         [
           { role: 'system', content: system },
           { role: 'user', content: user },
         ],
-        {
-          apiKey: config.apiKey,
-          baseUrl: config.baseUrl,
-          model: config.model,
-          reasoningEffort: config.reasoningEffort,
-          timeoutMs,
-        },
+        config,
+        timeoutMs,
       );
       lastModel = completion.model;
+      config.onStream?.({ phase: 'done', model: completion.model });
       items.push({
         ...baseMeta,
         text: completion.text,
@@ -174,6 +200,7 @@ export async function analyzeMaterialsWithDeepSeek(
       });
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
+      config.onStream?.({ phase: 'error', error });
       items.push({
         ...baseMeta,
         text: '',
