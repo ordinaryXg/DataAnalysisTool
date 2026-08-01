@@ -21,10 +21,21 @@ export interface StoryboardBeat {
   phase: StoryPhase;
 }
 
+/** 参考竞品附件（文件落在 userData/creative-attachments/{sessionId}/） */
+export type CompetitorAttachment = {
+  id: string;
+  name: string;
+  relPath: string;
+  size: number;
+  addedAt: string;
+};
+
 export interface CreativeBriefBlock {
   competitorRef: string;
   creativeBrief: string;
+  /** @deprecated 美术已并入创意定位「美术风格」标签，仅兼容旧会话 */
   artDirection: string;
+  competitorAttachments: CompetitorAttachment[];
 }
 
 /** 场景资产行（对齐导出「场景模型」表） */
@@ -81,6 +92,12 @@ export interface CreativeScriptDoc {
   market: CreativeMarket;
   audience: CreativeAudience;
   hookDirection: string;
+  /** 交互 / 转化 / 号召：由策划已选标签文案拼接 */
+  interactionDirection: string;
+  conversionDirection: string;
+  ctaDirection: string;
+  /** 基本配置快照：维度 id → 已选标签文案 */
+  positioningSnapshot: Record<string, string>;
   gesture: string;
   durationSec: 60;
   brief: CreativeBriefBlock;
@@ -112,17 +129,6 @@ const GENRE_DEFAULT_GESTURE: Record<CreativeGenre, Exclude<CreativeGesture, 'any
   casual: 'drag',
   midcore_slg: 'tap',
   hardcore: 'tap',
-};
-
-const ART_BY_GENRE: Record<CreativeGenre, string> = {
-  hypercasual:
-    '高饱和扁平色块、主体极大、文字极少；竖屏 9:16、主体居中；前 3 秒高光优先，风格服务「零门槛即时爽感」。',
-  casual:
-    '高饱和卡通/涂鸦风、反馈特效清晰；竖屏构图主体居中；前 3 秒高光 + 低门槛交互引导。',
-  midcore_slg:
-    '半写实或科幻写实、冷灰+霓虹点缀；竖屏主体居中；副玩法高光前置，末段必须锚定真实核心循环画面。',
-  hardcore:
-    '角色/装备高光优先：预渲染截图作背景层 + 矢量交互叠加以控包体；竖屏 9:16；前 3 秒视觉冲击拉满。',
 };
 
 const COMPETITOR_BY_GENRE: Record<CreativeGenre, string> = {
@@ -296,11 +302,11 @@ function buildStoryboard(
   ];
 }
 
-function sceneRow(name: string, note = ''): SceneAssetRow {
+export function emptySceneAssetRow(name = '新场景', note = ''): SceneAssetRow {
   return { name, refImage: '（待补参考图）', note };
 }
 
-function charRow(name: string): CharAssetRow {
+export function emptyCharAssetRow(name = '新角色'): CharAssetRow {
   return {
     name,
     refImage: '（待补）',
@@ -311,13 +317,23 @@ function charRow(name: string): CharAssetRow {
   };
 }
 
-function specRow(name: string, format = '（待定）'): SpecAssetRow {
+export function emptySpecAssetRow(name = '新条目', format = '（待定）'): SpecAssetRow {
   return { name, format, resolution: '', note: '' };
 }
 
-function audioRow(name: string, type = '', duration = ''): AudioAssetRow {
+export function emptyAudioAssetRow(
+  name = '新音频',
+  type = '',
+  duration = '',
+): AudioAssetRow {
   return { name, type, duration, note: '' };
 }
+
+/** @deprecated 内部生成兼容别名 */
+const sceneRow = emptySceneAssetRow;
+const charRow = emptyCharAssetRow;
+const specRow = emptySpecAssetRow;
+const audioRow = emptyAudioAssetRow;
 
 function buildAssetSkeleton(hook: string, storyboard: StoryboardBeat[]): AssetSkeleton {
   const interactActions = storyboard
@@ -390,8 +406,34 @@ export function normalizeCreativeScriptDoc(raw: CreativeScriptDoc): CreativeScri
     audio: unknown;
   };
 
+  const briefRaw = raw.brief ?? ({} as CreativeBriefBlock);
+  const attachments = Array.isArray(briefRaw.competitorAttachments)
+    ? briefRaw.competitorAttachments.filter(
+        (a) => a && typeof a.id === 'string' && typeof a.relPath === 'string',
+      )
+    : [];
+
   return {
     ...raw,
+    interactionDirection:
+      typeof raw.interactionDirection === 'string' ? raw.interactionDirection : '',
+    conversionDirection:
+      typeof raw.conversionDirection === 'string' ? raw.conversionDirection : '',
+    ctaDirection: typeof raw.ctaDirection === 'string' ? raw.ctaDirection : '',
+    positioningSnapshot:
+      raw.positioningSnapshot && typeof raw.positioningSnapshot === 'object'
+        ? Object.fromEntries(
+            Object.entries(raw.positioningSnapshot).filter(
+              ([k, v]) => typeof k === 'string' && typeof v === 'string',
+            ),
+          )
+        : {},
+    brief: {
+      competitorRef: briefRaw.competitorRef ?? '',
+      creativeBrief: briefRaw.creativeBrief ?? '',
+      artDirection: briefRaw.artDirection ?? '',
+      competitorAttachments: attachments,
+    },
     launch: { channelIds, languageIds },
     assetSkeleton: {
       scenes: asRows(sk?.scenes, (n) => sceneRow(n)),
@@ -413,7 +455,8 @@ function buildBrief(
   return {
     competitorRef: `来源：行业 Playable Endcard / 短视频主流套路；对象：${COMPETITOR_BY_GENRE[genre]}；市场侧重：${MARKET_LABELS[market]}。`,
     creativeBrief: `创意方向：视频前段高光 + 60s 可玩/强互动主路径；核心 Hook 单一清晰——「${hook}」。${tone.briefSuffix}受众：${AUDIENCE_LABELS[audience]}。`,
-    artDirection: ART_BY_GENRE[genre],
+    artDirection: '',
+    competitorAttachments: [],
   };
 }
 
@@ -434,6 +477,10 @@ export function generateCreativeScripts(input: GenerateCreativeInput): CreativeS
     market: input.market,
     audience: input.audience,
     hookDirection: hook,
+    interactionDirection: '',
+    conversionDirection: '',
+    ctaDirection: '',
+    positioningSnapshot: {},
     gesture,
     durationSec: 60,
     brief: buildBrief(hook, input.genre, input.market, input.audience),

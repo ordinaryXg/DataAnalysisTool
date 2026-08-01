@@ -1,5 +1,11 @@
 import { getPresetEnabledTagIds } from './preset';
-import { isTagDimension, type CustomTag } from './types';
+import { isTagDimension, type CustomTag, type TagDimension } from './types';
+
+/** 旧版独立「IP 题材」维度并入题材 */
+function coerceDimension(raw: unknown): TagDimension | null {
+  if (raw === 'ip') return 'theme';
+  return isTagDimension(raw) ? raw : null;
+}
 
 export function normalizeCustomTags(raw: unknown): CustomTag[] {
   if (!Array.isArray(raw)) return [];
@@ -10,10 +16,11 @@ export function normalizeCustomTags(raw: unknown): CustomTag[] {
     const o = item as Record<string, unknown>;
     const id = typeof o.id === 'string' ? o.id.trim() : '';
     const label = typeof o.label === 'string' ? o.label.trim() : '';
-    if (!id || !label || !isTagDimension(o.dimension)) continue;
+    const dimension = coerceDimension(o.dimension);
+    if (!id || !label || !dimension) continue;
     if (seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, label, dimension: o.dimension });
+    out.push({ id, label, dimension });
   }
   return out;
 }

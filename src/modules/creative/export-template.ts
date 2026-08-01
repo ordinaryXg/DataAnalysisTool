@@ -1,10 +1,15 @@
-import { listBuiltinTags } from '../tag-pool';
-import type { CreativeScriptDoc } from './generator';
 import {
-  AUDIENCE_LABELS,
+  BASIC_CONFIG_DIMENSION_ORDER,
+  TAG_DIMENSION_LABELS,
+  listBuiltinTags,
+} from '../tag-pool';
+import type { CreativeScriptDoc } from './generator';
+import { displayRefImageLabel } from './ref-image';
+import {
   GESTURE_LABELS,
   GENRE_LABELS,
   MARKET_LABELS,
+  AUDIENCE_LABELS,
   type CreativeGesture,
 } from './matrix';
 
@@ -24,30 +29,38 @@ export function mdTable(headers: string[], rows: string[][]): string {
 /** 内置导出 Markdown 模板（占位符见 CREATIVE_EXPORT_PLACEHOLDERS） */
 export const DEFAULT_CREATIVE_EXPORT_TEMPLATE = `# {{conceptName}}_策划脚本
 
-> 流程：创意策划 → 资产拆解 → 素材落地 → 投放发行 → 数据验证 → 素材迭代
-> 三维坐标：{{coord}}
-> 手势：{{gestureLabel}} · 时长：{{durationSec}}s
-> 模板定位：单人作业记录框架 · 由创意生成器自动填充①与②骨架
+> 时长：{{durationSec}}s · 手势：{{gestureLabel}}
+> 坐标摘要：{{coord}}
 
 ---
 
-## ① 创意策划 (Creative Planning)
+## 一、创意定位 · 基本配置
 
-**目标**：基于三维矩阵选中的钩子方向，提炼单一清晰核心 Hook，落地 60s 概念脚本与微交互机制。
+{{basicConfigTable}}
 
-### 1. 参考竞品 / 创意简报（Creative Brief）
+---
+
+## 二、创意策划
+
+### 1. 钩子 / 交互 / 转化 / 号召
+
+{{funnelTable}}
+
+### 2. 参考竞品 / Brief
 
 {{briefTable}}
 
-### 2. 概念脚本 / 分镜草图（60s）
+### 3. 分镜脚本（60s）
 
 {{storyboardTable}}
 
-### 3. 投放说明（Launch Spec）
+---
+
+## 三、投放与埋点
 
 {{launchTable}}
 
-**埋点点位（默认）**
+**埋点点位**
 
 {{trackingTable}}
 
@@ -56,7 +69,7 @@ export const DEFAULT_CREATIVE_EXPORT_TEMPLATE = `# {{conceptName}}_策划脚本
 
 ---
 
-## ② 资产拆解 (Asset Breakdown)
+## 四、资产拆解
 
 **目标**：将创意结构化拆解为场景/角色/UI/特效/音频清单骨架（参考图与规格由制作环节补齐）。
 
@@ -138,7 +151,9 @@ export const CREATIVE_EXPORT_PLACEHOLDERS: { key: string; desc: string }[] = [
   { key: 'coord', desc: '品类·市场·受众·钩子' },
   { key: 'gestureLabel', desc: '手势文案' },
   { key: 'durationSec', desc: '时长（秒）' },
-  { key: 'briefTable', desc: '创意简报表格' },
+  { key: 'basicConfigTable', desc: '基本配置表' },
+  { key: 'funnelTable', desc: '钩子/交互/转化/号召表' },
+  { key: 'briefTable', desc: '参考竞品与 Brief 表' },
   { key: 'storyboardTable', desc: '分镜表格' },
   { key: 'launchTable', desc: '投放说明表格' },
   { key: 'trackingTable', desc: '埋点表格' },
@@ -157,6 +172,27 @@ export function getDefaultCreativeExportTemplate(): string {
 
 export function buildCreativeExportVars(doc: CreativeScriptDoc): Record<string, string> {
   const coord = `${GENRE_LABELS[doc.genre]} · ${MARKET_LABELS[doc.market]} · ${AUDIENCE_LABELS[doc.audience]} · 钩子：${doc.hookDirection}`;
+  const attachNames =
+    doc.brief.competitorAttachments?.map((a) => a.name).join('、') || '（无附件）';
+  const snap = doc.positioningSnapshot ?? {};
+  const basicConfigTable = mdTable(
+    ['维度', '已选标签'],
+    BASIC_CONFIG_DIMENSION_ORDER.map((dim) => {
+      let text = (snap[dim] || '').trim();
+      if (!text && dim === 'channel') text = formatTagIds(doc.launch.channelIds);
+      if (!text && dim === 'language') text = formatTagIds(doc.launch.languageIds);
+      return [TAG_DIMENSION_LABELS[dim], text || '—'];
+    }),
+  );
+  const funnelTable = mdTable(
+    ['环节', '已选标签'],
+    [
+      ['钩子', doc.hookDirection || '—'],
+      ['交互', doc.interactionDirection || '—'],
+      ['转化', doc.conversionDirection || '—'],
+      ['号召', doc.ctaDirection || '—'],
+    ],
+  );
   const sbRows = doc.storyboard.map((b) => [
     String(b.index),
     b.timeRange,
@@ -168,13 +204,13 @@ export function buildCreativeExportVars(doc: CreativeScriptDoc): Record<string, 
   const sceneRows = doc.assetSkeleton.scenes.map((r, i) => [
     String(i + 1),
     r.name,
-    r.refImage,
+    displayRefImageLabel(r.refImage),
     r.note,
   ]);
   const charRows = doc.assetSkeleton.characters.map((r, i) => [
     String(i + 1),
     r.name,
-    r.refImage,
+    displayRefImageLabel(r.refImage),
     r.polyCount,
     r.animation,
     r.totalSize,
@@ -209,15 +245,17 @@ export function buildCreativeExportVars(doc: CreativeScriptDoc): Record<string, 
     coord,
     gestureLabel: GESTURE_LABELS[doc.gesture as CreativeGesture] ?? doc.gesture,
     durationSec: String(doc.durationSec),
+    basicConfigTable,
+    funnelTable,
     briefTable: mdTable(
-      ['序号', '参考物', '内容说明', '形式', '验收要点'],
+      ['项目', '内容'],
       [
-        ['1', '参考竞品', doc.brief.competitorRef, '文档/表', '覆盖主要竞品主套路'],
-        ['2', '创意简报', doc.brief.creativeBrief, '文档', '单页可读，Hook 单一清晰'],
-        ['3', '资产风格定调', doc.brief.artDirection, '文档/风格板', '风格可执行、可对齐资产'],
+        ['参考竞品', doc.brief.competitorRef || '—'],
+        ['附件', attachNames],
+        ['创意 Brief', doc.brief.creativeBrief || '—'],
       ],
     ),
-    storyboardTable: mdTable(['序号', '时间', '操作', '描述', '备注'], sbRows),
+    storyboardTable: mdTable(['序号', '时间', '引导动作', '描述', '备注'], sbRows),
     launchTable: mdTable(
       ['序号', '类型', '选项', '备注'],
       [

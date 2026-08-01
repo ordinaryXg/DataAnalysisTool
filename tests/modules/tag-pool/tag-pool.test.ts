@@ -1,8 +1,15 @@
 import {
+  BASIC_CONFIG_DIMENSION_ORDER,
+  CONVERSION_GROUP_ORDER,
   CORE_GROUP_ORDER,
+  CTA_GROUP_ORDER,
   HOOK_GROUP_ORDER,
+  INTERACTION_GROUP_ORDER,
   POSITIONING_DIMENSION_ORDER,
+  POSITIONING_MODULE_ORDER,
   TAG_DIMENSION_ORDER,
+  THEME_GROUP_ORDER,
+  FUNNEL_DIMENSION_ORDER,
   createCustomTagId,
   getEnabledTags,
   getPresetEnabledTagIds,
@@ -18,7 +25,7 @@ import {
 describe('tag-pool catalog', () => {
   it('lists builtin tags covering all dimensions and core groups', () => {
     const tags = listBuiltinTags();
-    expect(tags.length).toBeGreaterThanOrEqual(150);
+    expect(tags.length).toBeGreaterThanOrEqual(400);
     expect(tags.every((t) => t.builtin)).toBe(true);
     for (const dim of TAG_DIMENSION_ORDER) {
       expect(tags.some((t) => t.dimension === dim)).toBe(true);
@@ -28,26 +35,54 @@ describe('tag-pool catalog', () => {
     }
     const ids = new Set(tags.map((t) => t.id));
     expect(ids.size).toBe(tags.length);
+    expect(tags.some((t) => (t.dimension as string) === 'platform')).toBe(false);
+    expect(tags.some((t) => (t.dimension as string) === 'intensity')).toBe(false);
   });
 
-  it('includes expanded market / audience / ip / hook pools', () => {
+  it('includes funnel pools and themed groups', () => {
     const tags = listBuiltinTags();
     expect(tags.filter((t) => t.dimension === 'hook').length).toBe(120);
+    expect(tags.filter((t) => t.dimension === 'interaction').length).toBe(97);
+    expect(tags.filter((t) => t.dimension === 'conversion').length).toBe(80);
+    expect(tags.filter((t) => t.dimension === 'cta').length).toBe(90);
     expect(tags.filter((t) => t.dimension === 'market')).toHaveLength(12);
     expect(tags.filter((t) => t.dimension === 'audience')).toHaveLength(12);
-    expect(tags.filter((t) => t.dimension === 'channel')).toHaveLength(12);
-    expect(tags.filter((t) => t.dimension === 'language')).toHaveLength(12);
-    expect(tags.filter((t) => t.dimension === 'ip').length).toBeGreaterThanOrEqual(30);
-    expect(tags.some((t) => (t.dimension as string) === 'gesture')).toBe(false);
-    const hooks = tags.filter((t) => t.dimension === 'hook');
-    for (const h of hooks) {
-      expect(h.label.length).toBeGreaterThanOrEqual(4);
-      expect(h.label.length).toBeLessThanOrEqual(12);
-      expect(h.group).toBeTruthy();
-    }
+    expect(tags.filter((t) => t.dimension === 'theme' && t.group === 'ip').length).toBeGreaterThanOrEqual(30);
     for (const g of HOOK_GROUP_ORDER) {
-      expect(hooks.some((h) => h.group === g)).toBe(true);
+      expect(tags.some((t) => t.dimension === 'hook' && t.group === g)).toBe(true);
     }
+    for (const g of THEME_GROUP_ORDER) {
+      expect(tags.some((t) => t.dimension === 'theme' && t.group === g)).toBe(true);
+    }
+    for (const g of INTERACTION_GROUP_ORDER) {
+      expect(tags.some((t) => t.dimension === 'interaction' && t.group === g)).toBe(true);
+    }
+    for (const g of CONVERSION_GROUP_ORDER) {
+      expect(tags.some((t) => t.dimension === 'conversion' && t.group === g)).toBe(true);
+    }
+    for (const g of CTA_GROUP_ORDER) {
+      expect(tags.some((t) => t.dimension === 'cta' && t.group === g)).toBe(true);
+    }
+  });
+
+  it('positioning is basic-only; funnel dims are for planning', () => {
+    expect(POSITIONING_MODULE_ORDER).toEqual(['basic']);
+    expect(POSITIONING_DIMENSION_ORDER).toEqual(BASIC_CONFIG_DIMENSION_ORDER);
+    expect(FUNNEL_DIMENSION_ORDER).toEqual([
+      'hook',
+      'interaction',
+      'conversion',
+      'cta',
+    ]);
+    expect(BASIC_CONFIG_DIMENSION_ORDER).toEqual([
+      'market',
+      'audience',
+      'channel',
+      'language',
+      'theme',
+      'art_style',
+      'core_genre',
+    ]);
   });
 
   it('preset covers every dimension with generic tags', () => {
@@ -69,9 +104,11 @@ describe('tag-pool catalog', () => {
         'core.casual',
         'art.cartoon',
         'ip.original',
-        'platform.mobile',
-        'monetization.iap',
-        'intensity.casual',
+        'channel.applovin',
+        'language.en',
+        'interact.g01_01',
+        'convert.g01_01',
+        'cta.g01_01',
       ]),
     );
   });
@@ -83,21 +120,22 @@ describe('tag-pool catalog', () => {
     for (const dim of POSITIONING_DIMENSION_ORDER) {
       expect(dims.has(dim)).toBe(true);
     }
-    expect(dims.has('channel')).toBe(false);
-    expect(dims.has('language')).toBe(false);
     expect(tags).toHaveLength(POSITIONING_DIMENSION_ORDER.length);
   });
 
-  it('syncSelectedWithEnabledPool drops disabled and fills missing dims', () => {
+  it('syncSelectedWithEnabledPool drops disabled and fills missing basic dims', () => {
     const enabled = getPresetEnabledTagIds();
     const synced = syncSelectedWithEnabledPool(
       ['hook.g08_07', 'not-enabled', 'channel.applovin'],
       enabled,
     );
     expect(synced).not.toContain('not-enabled');
-    expect(synced).not.toContain('channel.applovin');
     expect(synced).toContain('hook.g08_07');
-    expect(synced.length).toBe(POSITIONING_DIMENSION_ORDER.length);
+    expect(synced).toContain('channel.applovin');
+    const tags = getEnabledTags(synced, []);
+    for (const dim of POSITIONING_DIMENSION_ORDER) {
+      expect(tags.some((t) => t.dimension === dim)).toBe(true);
+    }
   });
 
   it('resolveTagCatalog merges custom tags', () => {
@@ -119,15 +157,20 @@ describe('tag-pool catalog', () => {
     expect(restored).not.toContain('custom.1');
   });
 
-  it('normalizeCustomTags filters invalid', () => {
+  it('normalizeCustomTags filters invalid and remaps legacy ip dim', () => {
     expect(
       normalizeCustomTags([
         { id: 'custom.a', label: ' 甲 ', dimension: 'theme' },
         { id: 'custom.a', label: '重复', dimension: 'theme' },
         { id: 'x', label: '', dimension: 'theme' },
         { id: 'y', label: '坏维', dimension: 'nope' },
+        { id: 'custom.ip', label: '旧IP', dimension: 'ip' },
+        { id: 'custom.plat', label: '旧平台', dimension: 'platform' },
       ]),
-    ).toEqual([{ id: 'custom.a', label: '甲', dimension: 'theme' }]);
+    ).toEqual([
+      { id: 'custom.a', label: '甲', dimension: 'theme' },
+      { id: 'custom.ip', label: '旧IP', dimension: 'theme' },
+    ]);
   });
 
   it('normalizeEnabledTagIds drops unknown; missing uses preset when flagged', () => {

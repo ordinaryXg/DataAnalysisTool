@@ -9,6 +9,14 @@ import {
   CREATIVE_PLANNER_PORTFOLIO_SYSTEM_PROMPT,
 } from './creative-planner';
 import {
+  ASSET_BREAKDOWN_SYSTEM_PROMPT,
+  ASSET_BREAKDOWN_PORTFOLIO_SYSTEM_PROMPT,
+} from './asset-breakdown';
+import {
+  STORYBOARD_WRITER_SYSTEM_PROMPT,
+  STORYBOARD_WRITER_PORTFOLIO_SYSTEM_PROMPT,
+} from './storyboard-writer';
+import {
   UA_PLACEMENT_SYSTEM_PROMPT,
   UA_PLACEMENT_PORTFOLIO_SYSTEM_PROMPT,
 } from './ua-placement';
@@ -22,6 +30,14 @@ const BUILTIN: Record<AiRoleId, AiRolePromptPair> = {
     single: CREATIVE_PLANNER_SYSTEM_PROMPT,
     portfolio: CREATIVE_PLANNER_PORTFOLIO_SYSTEM_PROMPT,
   },
+  storyboard_writer: {
+    single: STORYBOARD_WRITER_SYSTEM_PROMPT,
+    portfolio: STORYBOARD_WRITER_PORTFOLIO_SYSTEM_PROMPT,
+  },
+  asset_breakdown: {
+    single: ASSET_BREAKDOWN_SYSTEM_PROMPT,
+    portfolio: ASSET_BREAKDOWN_PORTFOLIO_SYSTEM_PROMPT,
+  },
 };
 
 /** 内置默认（供设置页「恢复默认」） */
@@ -29,6 +45,8 @@ export function getDefaultRolePrompts(): Record<AiRoleId, AiRolePromptPair> {
   return {
     ua_placement: { ...BUILTIN.ua_placement },
     creative_planner: { ...BUILTIN.creative_planner },
+    storyboard_writer: { ...BUILTIN.storyboard_writer },
+    asset_breakdown: { ...BUILTIN.asset_breakdown },
   };
 }
 

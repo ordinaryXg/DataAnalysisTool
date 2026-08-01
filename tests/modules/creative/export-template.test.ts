@@ -15,7 +15,8 @@ describe('creative export template', () => {
     });
     const md = renderCreativeExportMarkdown(doc);
     expect(md).toContain(`# ${doc.conceptName}_策划脚本`);
-    expect(md).toContain('## ① 创意策划');
+    expect(md).toContain('## 一、创意定位 · 基本配置');
+    expect(md).toContain('## 二、创意策划');
     expect(md).toContain(doc.hookDirection);
     expect(md).not.toContain('{{conceptName}}');
   });

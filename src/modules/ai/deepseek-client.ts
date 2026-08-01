@@ -75,7 +75,7 @@ export async function deepseekChatCompletion(
 ): Promise<DeepSeekCompletionResult> {
   const apiKey = assertApiKey(options.apiKey);
   const url = completionsUrl(options.baseUrl);
-  const timeoutMs = options.timeoutMs ?? 180_000;
+  const timeoutMs = options.timeoutMs ?? 360_000;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -149,7 +149,7 @@ export async function deepseekChatCompletionStream(
 ): Promise<DeepSeekCompletionResult> {
   const apiKey = assertApiKey(options.apiKey);
   const url = completionsUrl(options.baseUrl);
-  const timeoutMs = options.timeoutMs ?? 180_000;
+  const timeoutMs = options.timeoutMs ?? 360_000;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);

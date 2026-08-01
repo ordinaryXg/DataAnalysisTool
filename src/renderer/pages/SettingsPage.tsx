@@ -31,6 +31,7 @@ import {
   getDefaultCreativeExportTemplate,
 } from '../../modules/creative';
 import {
+  AI_ANALYZE_ROLE_OPTIONS,
   AI_ROLE_OPTIONS,
   DEEPSEEK_DEFAULT_BASE_URL,
   type AiRoleId,
@@ -109,7 +110,7 @@ function dispatchSkinChange(skin: UiSkinId) {
 
 /**
  * 设置页：左侧分类菜单 + 右侧单面板内容（表单字段始终挂载以便一次保存）。
- * 标签池已迁至侧栏独立页，保存设置时仍透传 enabledTagIds / customTags。
+ * 标签池已迁至侧栏独立页并实时保存；本页保存设置时透传当前库内 enabledTagIds / customTags。
  */
 export const SettingsPage: React.FC = () => {
   const defaults = getDefaultRolePrompts();
@@ -183,15 +184,21 @@ export const SettingsPage: React.FC = () => {
   const onSave = async () => {
     try {
       await form.validateFields();
-      // getFieldsValue(true) 含 setFieldValue 写入的标签池字段（未必挂载 Form.Item）
       const values = form.getFieldsValue(true) as AppSettings;
       setSaving(true);
       let exportTpl = typeof values.creativeExportTemplate === 'string' ? values.creativeExportTemplate : '';
       if (exportTpl.trim() === defaultExportTpl.trim()) {
         exportTpl = '';
       }
+      // 标签池在独立页实时保存；此处沿用库内最新启用集，避免表单旧值回写覆盖
+      const latest = await window.api.getSettings();
       const saved = await window.api.saveSettings(
-        mergeAppSettings({ ...values, creativeExportTemplate: exportTpl }),
+        mergeAppSettings({
+          ...values,
+          creativeExportTemplate: exportTpl,
+          enabledTagIds: latest.enabledTagIds,
+          customTags: latest.customTags,
+        }),
       );
       applySettingsPrefs(saved);
       dispatchSkinChange(saved.uiSkin);
@@ -440,7 +447,7 @@ export const SettingsPage: React.FC = () => {
                   </Form.Item>
                   <Form.Item name="aiDefaultRole" label="默认分析角色" style={{ minWidth: 180 }}>
                     <Select
-                      options={AI_ROLE_OPTIONS.map((o) => ({
+                      options={AI_ANALYZE_ROLE_OPTIONS.map((o) => ({
                         value: o.value,
                         label: o.label,
                       }))}
@@ -457,48 +464,70 @@ export const SettingsPage: React.FC = () => {
                   留空则使用内置默认；「恢复默认」仅填入表单，需再点「保存设置」。
                 </Paragraph>
                 <Tabs
-                  items={AI_ROLE_OPTIONS.map((opt) => ({
-                    key: opt.value,
-                    label: opt.label,
-                    children: (
-                      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-                        <Text type="secondary">{opt.desc}</Text>
-                        <Form.Item
-                          name={['aiRolePrompts', opt.value, 'single']}
-                          label="单条分析 Prompt"
-                          extra="工作台对单条素材点「AI」时使用"
-                        >
-                          <TextArea
-                            rows={12}
-                            placeholder={`${defaults[opt.value].single.slice(0, 120)}…`}
-                            style={{
-                              fontFamily:
-                                'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-                              fontSize: 12,
-                            }}
-                          />
-                        </Form.Item>
-                        <Form.Item
-                          name={['aiRolePrompts', opt.value, 'portfolio']}
-                          label="全体（整表）分析 Prompt"
-                          extra="工作台「全体 AI 分析」时使用"
-                        >
-                          <TextArea
-                            rows={12}
-                            placeholder={`${defaults[opt.value].portfolio.slice(0, 120)}…`}
-                            style={{
-                              fontFamily:
-                                'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-                              fontSize: 12,
-                            }}
-                          />
-                        </Form.Item>
-                        <Button icon={<UndoOutlined />} onClick={() => restoreRoleDefaults(opt.value)}>
-                          恢复该角色默认
-                        </Button>
-                      </Space>
-                    ),
-                  }))}
+                  items={AI_ROLE_OPTIONS.map((opt) => {
+                    const fields = opt.promptFields ?? ['single', 'portfolio'];
+                    return {
+                      key: opt.value,
+                      label: opt.label,
+                      children: (
+                        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+                          <Text type="secondary">{opt.desc}</Text>
+                          {fields.includes('single') && (
+                            <Form.Item
+                              name={['aiRolePrompts', opt.value, 'single']}
+                              label={
+                                opt.value === 'storyboard_writer'
+                                  ? '分镜生成 Prompt'
+                                  : opt.value === 'asset_breakdown'
+                                    ? '资产拆解 Prompt'
+                                    : '单条分析 Prompt'
+                              }
+                              extra={
+                                opt.value === 'storyboard_writer'
+                                  ? '创意生成器「AI 编写分镜」时使用'
+                                  : opt.value === 'asset_breakdown'
+                                    ? '创意生成器「AI 智能拆解」时使用'
+                                    : '工作台对单条素材点「AI」时使用'
+                              }
+                            >
+                              <TextArea
+                                rows={12}
+                                placeholder={`${defaults[opt.value].single.slice(0, 120)}…`}
+                                style={{
+                                  fontFamily:
+                                    'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+                                  fontSize: 12,
+                                }}
+                              />
+                            </Form.Item>
+                          )}
+                          {fields.includes('portfolio') && (
+                            <Form.Item
+                              name={['aiRolePrompts', opt.value, 'portfolio']}
+                              label="全体（整表）分析 Prompt"
+                              extra="工作台「全体 AI 分析」时使用"
+                            >
+                              <TextArea
+                                rows={12}
+                                placeholder={`${defaults[opt.value].portfolio.slice(0, 120)}…`}
+                                style={{
+                                  fontFamily:
+                                    'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+                                  fontSize: 12,
+                                }}
+                              />
+                            </Form.Item>
+                          )}
+                          <Button
+                            icon={<UndoOutlined />}
+                            onClick={() => restoreRoleDefaults(opt.value)}
+                          >
+                            恢复该角色默认
+                          </Button>
+                        </Space>
+                      ),
+                    };
+                  })}
                 />
               </Card>,
             )}

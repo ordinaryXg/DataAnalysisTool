@@ -35,25 +35,22 @@ export function deriveCreativeParams(
   let genre: CreativeGenre = 'casual';
   if (
     has('core.hypercasual') ||
-    has('intensity.hypercasual') ||
     selected.some((t) => t.label === '超休闲')
   ) {
     genre = 'hypercasual';
   } else if (
     has('core.slg') ||
     has('core.sandbox_slg') ||
-    has('intensity.midcore') ||
     selected.some((t) => t.dimension === 'core_genre' && t.group === 'strategy')
   ) {
     genre = 'midcore_slg';
   } else if (
     has('core.fps') ||
     has('core.arpg') ||
-    has('intensity.hardcore') ||
     selected.some((t) => t.label.includes('RPG') || t.label === 'FPS')
   ) {
     genre = 'hardcore';
-  } else if (has('core.casual') || has('intensity.casual')) {
+  } else if (has('core.casual')) {
     genre = 'casual';
   }
 

@@ -2,6 +2,7 @@ import { listBuiltinTags } from './builtin-catalog';
 import { getEnabledTags } from './resolve';
 import {
   POSITIONING_DIMENSION_ORDER,
+  SESSION_TAG_DIMENSION_ORDER,
   TAG_DIMENSION_ORDER,
   type CustomTag,
   type TagDimension,
@@ -18,15 +19,12 @@ export const DIMENSION_DEFAULT_TAG_IDS: Record<TagDimension, string> = {
   audience: 'audience.mass',
   channel: 'channel.applovin',
   language: 'language.en',
-  core_genre: 'core.casual',
   theme: 'theme.fantasy',
   art_style: 'art.cartoon',
-  ip: 'ip.original',
-  platform: 'platform.mobile',
-  mechanic: 'mech.pve',
-  monetization: 'monetization.iap',
-  intensity: 'intensity.casual',
-  emerging: 'emerging.match3_x',
+  core_genre: 'core.casual',
+  interaction: 'interact.g01_01',
+  conversion: 'convert.g01_01',
+  cta: 'cta.g01_01',
 };
 
 /** 各维度预置启用的通用子集（偏通用、买量常见） */
@@ -89,6 +87,19 @@ export const DIMENSION_PRESET_TAG_IDS: Record<TagDimension, readonly string[]> =
     'language.vi',
     'language.es',
   ],
+  theme: [
+    'theme.fantasy',
+    'theme.anime',
+    'theme.xianxia',
+    'theme.sanguo',
+    'ip.original',
+    'ip.hog',
+    'ip.lol',
+    'ip.genshin',
+    'ip.sanguo',
+    'ip.pokemon',
+  ],
+  art_style: ['art.cartoon', 'art.2d', 'art.3d', 'art.anime_render'],
   core_genre: [
     'core.casual',
     'core.hypercasual',
@@ -97,21 +108,20 @@ export const DIMENSION_PRESET_TAG_IDS: Record<TagDimension, readonly string[]> =
     'core.idle_rpg',
     'core.card_rpg',
   ],
-  theme: ['theme.fantasy', 'theme.anime', 'theme.xianxia', 'theme.sanguo'],
-  art_style: ['art.cartoon', 'art.2d', 'art.3d', 'art.anime_render'],
-  ip: [
-    'ip.original',
-    'ip.hog',
-    'ip.lol',
-    'ip.genshin',
-    'ip.sanguo',
-    'ip.pokemon',
+  interaction: [
+    'interact.g01_01',
+    'interact.g02_01',
+    'interact.g03_01',
+    'interact.g04_02',
+    'interact.g08_01',
   ],
-  platform: ['platform.mobile', 'platform.minigame', 'platform.cross'],
-  mechanic: ['mech.pve', 'mech.pvp', 'mech.gacha', 'mech.growth'],
-  monetization: ['monetization.iap', 'monetization.iaa', 'monetization.hybrid'],
-  intensity: ['intensity.casual', 'intensity.midcore', 'intensity.hypercasual'],
-  emerging: ['emerging.match3_x', 'emerging.idle_x', 'emerging.vs_survivor'],
+  conversion: [
+    'convert.g01_01',
+    'convert.g02_01',
+    'convert.g04_01',
+    'convert.g05_01',
+  ],
+  cta: ['cta.g01_01', 'cta.g01_05', 'cta.g02_01', 'cta.g06_01'],
 };
 
 /** 合并各维度通用预置（去重，保持维度顺序） */
@@ -144,7 +154,6 @@ export function pickDefaultSelectedTagIds(
     byDim.set(tag.dimension, list);
   }
   const out: string[] = [];
-  // 仅创意定位维度；渠道/语言不进入首页已选
   for (const dim of POSITIONING_DIMENSION_ORDER) {
     const list = byDim.get(dim);
     if (!list?.length) continue;
@@ -156,8 +165,8 @@ export function pickDefaultSelectedTagIds(
 }
 
 /**
- * 将已选标签限制在启用集内；若某定位维度因此空缺，补上该维度默认一项。
- * 剔除手势遗留 id，以及渠道/语言（投放步单独选）。
+ * 将已选标签限制在启用集内（基本配置 + 漏斗维度均可保留）；
+ * 仅对创意定位「基本配置」维度补默认项。
  */
 export function syncSelectedWithEnabledPool(
   selectedTagIds: string[],
@@ -166,18 +175,21 @@ export function syncSelectedWithEnabledPool(
 ): string[] {
   const enabled = getEnabledTags(enabledTagIds, customTags);
   const enabledIdSet = new Set(enabled.map((t) => t.id));
-  const positioningIds = new Set(
+  const keepIds = new Set(
     enabled
-      .filter((t) => POSITIONING_DIMENSION_ORDER.includes(t.dimension))
+      .filter((t) => SESSION_TAG_DIMENSION_ORDER.includes(t.dimension))
       .map((t) => t.id),
   );
   const kept = selectedTagIds.filter(
     (id) =>
       enabledIdSet.has(id) &&
-      positioningIds.has(id) &&
+      keepIds.has(id) &&
       !id.startsWith('gesture.') &&
-      !id.startsWith('channel.') &&
-      !id.startsWith('language.'),
+      !id.startsWith('platform.') &&
+      !id.startsWith('intensity.') &&
+      !id.startsWith('mech.') &&
+      !id.startsWith('monetization.') &&
+      !id.startsWith('emerging.'),
   );
 
   const selectedByDim = new Set(
@@ -209,8 +221,15 @@ export function syncSelectedWithEnabledPool(
  */
 export function ensureEnabledCoversDimensions(enabledTagIds: string[]): string[] {
   if (enabledTagIds.length === 0) return enabledTagIds;
-  // 剔除已废弃的手势维度 id
-  const scrubbed = enabledTagIds.filter((id) => !id.startsWith('gesture.'));
+  const scrubbed = enabledTagIds.filter(
+    (id) =>
+      !id.startsWith('gesture.') &&
+      !id.startsWith('platform.') &&
+      !id.startsWith('intensity.') &&
+      !id.startsWith('mech.') &&
+      !id.startsWith('monetization.') &&
+      !id.startsWith('emerging.'),
+  );
   const enabled = new Set(scrubbed);
   const builtin = listBuiltinTags();
   const covered = new Set(

@@ -72,9 +72,56 @@ declare global {
         batchSeed?: number;
         editMode?: CreativeSession['editMode'];
         name?: string;
+        wizardStep?: number;
+        wizardCompleted?: boolean;
       }): Promise<CreativeSession>;
       renameCreativeSession(id: string, name: string): Promise<CreativeSession>;
+      pickCreativeAttachments(sessionId: string): Promise<
+        {
+          id: string;
+          name: string;
+          relPath: string;
+          size: number;
+          addedAt: string;
+        }[]
+      >;
+      openCreativeAttachment(sessionId: string, relPath: string): Promise<void>;
+      deleteCreativeAttachment(sessionId: string, relPath: string): Promise<void>;
+      pickCreativeRefImage(sessionId: string): Promise<{
+        id: string;
+        name: string;
+        relPath: string;
+        size: number;
+        addedAt: string;
+      } | null>;
+      importCreativeRefImages(
+        sessionId: string,
+        filePaths: string[],
+      ): Promise<
+        {
+          id: string;
+          name: string;
+          relPath: string;
+          size: number;
+          addedAt: string;
+        }[]
+      >;
+      getCreativeAssetDataUrl(sessionId: string, relPath: string): Promise<string>;
+      deleteCreativeRefImage(sessionId: string, relPath: string): Promise<void>;
+      getPathForFile(file: File): string;
       aiAnalyze(request: AiAnalyzeRequest): Promise<AiAnalyzeResponse>;
+      aiGenerateStoryboard(
+        ctx: import('../modules/ai').AiStoryboardContext,
+      ): Promise<import('../modules/ai').AiStoryboardResult>;
+      onAiStoryboardStream(
+        callback: (event: import('../shared/ai').AiAnalyzeStreamEvent) => void,
+      ): () => void;
+      aiGenerateAssetBreakdown(
+        ctx: import('../modules/ai').AiAssetBreakdownContext,
+      ): Promise<import('../modules/ai').AiAssetBreakdownResult>;
+      onAiAssetBreakdownStream(
+        callback: (event: import('../shared/ai').AiAnalyzeStreamEvent) => void,
+      ): () => void;
       onAiAnalyzeProgress(
         callback: (info: {
           current: number;

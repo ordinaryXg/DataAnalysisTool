@@ -1,5 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Button, Empty, Segmented, Space, Typography, message, Input } from 'antd';
+import {
+  Button,
+  Empty,
+  Segmented,
+  Space,
+  Typography,
+  message,
+  notification,
+  Input,
+} from 'antd';
 import {
   CopyOutlined,
   DownloadOutlined,
@@ -26,6 +35,7 @@ export const CreativeScriptResultPage: React.FC = () => {
   const sessionName = useCreativeStore((s) => s.sessionName);
   const activeSessionId = useCreativeStore((s) => s.activeSessionId);
   const script = useCreativeStore((s) => s.script);
+  const selectedTagIds = useCreativeStore((s) => s.selectedTagIds);
   const markdownText = useCreativeStore((s) => s.markdownText);
   const setScriptState = useCreativeStore((s) => s.setScriptState);
   const persist = useCreativeStore((s) => s.persist);
@@ -98,12 +108,21 @@ export const CreativeScriptResultPage: React.FC = () => {
   };
 
   const exportMd = async () => {
-    if (!md || !script) return;
-    const path = await window.api.exportMarkdown(
-      md,
-      `${script.conceptName || sessionName || 'creative'}.md`,
-    );
-    if (path) message.success(`已导出：${path}`);
+    if (!script) return;
+    if (!md) {
+      message.warning('没有可导出的内容');
+      return;
+    }
+    const fileName = `${(script.conceptName || sessionName || 'creative').trim()}.md`;
+    const path = await window.api.exportMarkdown(md, fileName);
+    if (path) {
+      notification.success({
+        message: '导出成功',
+        description: `已保存为「${fileName}」\n${path}`,
+        placement: 'topRight',
+        duration: 4.5,
+      });
+    }
   };
 
   if (!ready) {
@@ -146,7 +165,21 @@ export const CreativeScriptResultPage: React.FC = () => {
           />
           <Button
             icon={<FormOutlined />}
-            onClick={() => navigate('/creative-gen')}
+            onClick={() => {
+              void (async () => {
+                if (activeSessionId) {
+                  setScriptState({ wizardCompleted: false });
+                  await window.api.saveCreativeSessionData({
+                    id: activeSessionId,
+                    wizardCompleted: false,
+                    wizardStep: useCreativeStore.getState().wizardStep || 5,
+                  });
+                  const sessions = await window.api.listCreativeSessions();
+                  useCreativeStore.setState({ sessions, wizardCompleted: false });
+                }
+                navigate('/creative-gen');
+              })();
+            }}
           >
             分步向导
           </Button>
@@ -174,6 +207,8 @@ export const CreativeScriptResultPage: React.FC = () => {
         <CreativeScriptDocView
           script={script}
           poolEnabledTags={poolTags}
+          selectedTagIds={selectedTagIds}
+          sessionId={activeSessionId ?? undefined}
           editable
           onChange={applyScript}
         />

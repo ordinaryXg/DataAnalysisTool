@@ -4,6 +4,14 @@ import path from 'path';
 import { analyzeMaterialsWithDeepSeek } from '../modules/ai';
 import { diagnoseRows } from '../modules/diagnosis';
 import type { AiAnalyzeRequest, AiAnalyzeResponse } from '../shared/ai';
+import {
+  generateAssetBreakdownWithDeepSeek,
+  generateStoryboardWithDeepSeek,
+  type AiAssetBreakdownContext,
+  type AiAssetBreakdownResult,
+  type AiStoryboardContext,
+  type AiStoryboardResult,
+} from '../modules/ai';
 import { assertImportFileAllowed } from '../shared/import-limits';
 import { mergeAppSettings, type AppSettings } from '../shared/settings';
 import type { DiagnosisResult, SnapshotRow, StrategyTemplate } from '../shared/types';
@@ -16,10 +24,21 @@ import { exportDiagnosisToXlsx } from './io/export-results';
 import { importFileBuffer, importFileFromPath } from './io/import-file';
 import { openDatabase, type AppDatabase } from './db/database';
 import { migrateFromJsonIfNeeded } from './db/migrate-from-json';
+import {
+  deleteCreativeAttachmentFile,
+  deleteCreativeRefImageFile,
+  importCreativeAttachments,
+  importCreativeRefImages,
+  readCreativeAssetDataUrl,
+  resolveCreativeAttachmentPath,
+  type CreativeRefImage,
+} from './creative-attachments';
+import { REF_IMAGE_EXTENSIONS } from '../modules/creative/ref-image';
 import { CreativeSessionStore } from './stores/creative-session-store';
 import { SettingsStore } from './stores/settings-store';
 import { TemplateStore } from './stores/template-store';
 import { WorkbenchStore } from './stores/workbench-store';
+import type { CompetitorAttachment } from '../modules/creative';
 
 let db: AppDatabase;
 let store: TemplateStore;
@@ -311,6 +330,8 @@ export function registerIpcHandlers(): void {
         batchSeed?: number;
         editMode?: CreativeSession['editMode'];
         name?: string;
+        wizardStep?: number;
+        wizardCompleted?: boolean;
       },
     ): Promise<CreativeSession> => {
       const { id, ...rest } = payload;
@@ -322,6 +343,116 @@ export function registerIpcHandlers(): void {
     'rename-creative-session',
     async (_event, id: string, name: string): Promise<CreativeSession> => {
       return creativeSessionStore.rename(id, name);
+    },
+  );
+
+  ipcMain.handle(
+    'pick-creative-attachments',
+    async (_event, sessionId: string): Promise<CompetitorAttachment[]> => {
+      const parent = getParentWindow();
+      const dialogOpts = {
+        title: '添加参考竞品附件',
+        properties: ['openFile' as const, 'multiSelections' as const],
+        filters: [
+          {
+            name: '常用参考',
+            extensions: [
+              'html',
+              'htm',
+              'mp4',
+              'mov',
+              'webm',
+              'mkv',
+              'avi',
+              'pdf',
+              'doc',
+              'docx',
+              'xls',
+              'xlsx',
+              'ppt',
+              'pptx',
+              'txt',
+              'md',
+              'png',
+              'jpg',
+              'jpeg',
+              'gif',
+              'webp',
+              'zip',
+            ],
+          },
+          { name: '全部文件', extensions: ['*'] },
+        ],
+      };
+      const result = parent
+        ? await dialog.showOpenDialog(parent, dialogOpts)
+        : await dialog.showOpenDialog(dialogOpts);
+      if (result.canceled || !result.filePaths.length) return [];
+      return importCreativeAttachments(sessionId, result.filePaths);
+    },
+  );
+
+  ipcMain.handle(
+    'open-creative-attachment',
+    async (_event, sessionId: string, relPath: string): Promise<void> => {
+      const abs = resolveCreativeAttachmentPath(sessionId, relPath);
+      const err = await shell.openPath(abs);
+      if (err) throw new Error(err);
+    },
+  );
+
+  ipcMain.handle(
+    'delete-creative-attachment',
+    async (_event, sessionId: string, relPath: string): Promise<void> => {
+      deleteCreativeAttachmentFile(sessionId, relPath);
+    },
+  );
+
+  ipcMain.handle(
+    'pick-creative-ref-image',
+    async (_event, sessionId: string): Promise<CreativeRefImage | null> => {
+      const parent = getParentWindow();
+      const dialogOpts = {
+        title: '选择参考图',
+        properties: ['openFile' as const],
+        filters: [
+          {
+            name: '图片',
+            extensions: [...REF_IMAGE_EXTENSIONS],
+          },
+        ],
+      };
+      const result = parent
+        ? await dialog.showOpenDialog(parent, dialogOpts)
+        : await dialog.showOpenDialog(dialogOpts);
+      if (result.canceled || !result.filePaths.length) return null;
+      const imported = importCreativeRefImages(sessionId, result.filePaths.slice(0, 1));
+      return imported[0] ?? null;
+    },
+  );
+
+  ipcMain.handle(
+    'import-creative-ref-images',
+    async (
+      _event,
+      sessionId: string,
+      filePaths: string[],
+    ): Promise<CreativeRefImage[]> => {
+      return importCreativeRefImages(sessionId, filePaths ?? []);
+    },
+  );
+
+  ipcMain.handle(
+    'get-creative-asset-data-url',
+    async (_event, sessionId: string, relPath: string): Promise<string> => {
+      return readCreativeAssetDataUrl(sessionId, relPath);
+    },
+  );
+
+  ipcMain.handle(
+    'delete-creative-ref-image',
+    async (_event, sessionId: string, relPath: string): Promise<void> => {
+      deleteCreativeRefImageFile(sessionId, relPath);
     },
   );
 
@@ -358,6 +489,88 @@ export function registerIpcHandlers(): void {
           }
         },
       });
+    },
+  );
+
+  ipcMain.handle(
+    'ai-generate-storyboard',
+    async (event, ctx: AiStoryboardContext): Promise<AiStoryboardResult> => {
+      const settings = settingsStore.get();
+      if (settings.aiProvider !== 'deepseek') {
+        throw new Error('当前仅支持 DeepSeek 接口');
+      }
+      if (!settings.aiApiKey?.trim()) {
+        throw new Error('未配置 DeepSeek API Key，请先在「设置 → AI 接口」中填写并点击保存');
+      }
+      if (!ctx || typeof ctx !== 'object') {
+        throw new Error('无效的分镜生成上下文');
+      }
+      console.log(
+        `[ai-generate-storyboard] model=${settings.aiModel} concept=${ctx.conceptName ?? ''}`,
+      );
+      try {
+        return await generateStoryboardWithDeepSeek(ctx, {
+          apiKey: settings.aiApiKey,
+          baseUrl: settings.aiBaseUrl,
+          model: settings.aiModel,
+          reasoningEffort: settings.aiReasoningEffort,
+          promptOverrides: settings.aiRolePrompts,
+          onStream: (chunk) => {
+            if (!event.sender.isDestroyed()) {
+              event.sender.send('ai-storyboard-stream', chunk);
+            }
+          },
+        });
+      } catch (err) {
+        if (!event.sender.isDestroyed()) {
+          event.sender.send('ai-storyboard-stream', {
+            phase: 'error',
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+        throw err;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'ai-generate-asset-breakdown',
+    async (event, ctx: AiAssetBreakdownContext): Promise<AiAssetBreakdownResult> => {
+      const settings = settingsStore.get();
+      if (settings.aiProvider !== 'deepseek') {
+        throw new Error('当前仅支持 DeepSeek 接口');
+      }
+      if (!settings.aiApiKey?.trim()) {
+        throw new Error('未配置 DeepSeek API Key，请先在「设置 → AI 接口」中填写并点击保存');
+      }
+      if (!ctx || typeof ctx !== 'object') {
+        throw new Error('无效的资产拆解上下文');
+      }
+      console.log(
+        `[ai-generate-asset-breakdown] model=${settings.aiModel} concept=${ctx.conceptName ?? ''}`,
+      );
+      try {
+        return await generateAssetBreakdownWithDeepSeek(ctx, {
+          apiKey: settings.aiApiKey,
+          baseUrl: settings.aiBaseUrl,
+          model: settings.aiModel,
+          reasoningEffort: settings.aiReasoningEffort,
+          promptOverrides: settings.aiRolePrompts,
+          onStream: (chunk) => {
+            if (!event.sender.isDestroyed()) {
+              event.sender.send('ai-asset-breakdown-stream', chunk);
+            }
+          },
+        });
+      } catch (err) {
+        if (!event.sender.isDestroyed()) {
+          event.sender.send('ai-asset-breakdown-stream', {
+            phase: 'error',
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+        throw err;
+      }
     },
   );
 }

@@ -23,6 +23,7 @@ import { useAnalysisStore } from './store/analysis-store';
 import { useCreativeStore } from './store/creative-store';
 import { applyDocumentSkin, buildAntdTheme } from './theme/skins';
 import type { UiSkinId } from '../shared/skins';
+import { creativeSessionRoute } from '../shared/creative-session';
 import './app.css';
 
 const { Sider, Content } = Layout;
@@ -74,7 +75,11 @@ const AppSider: React.FC = () => {
       await deleteCreativeSession(id);
       const next = useCreativeStore.getState();
       const meta = next.sessions.find((s) => s.id === next.activeSessionId);
-      navigate(meta?.hasScript ? '/creative-gen/result' : '/creative-gen');
+      navigate(
+        meta
+          ? creativeSessionRoute(meta)
+          : '/creative-gen',
+      );
     } catch (err) {
       const text = err instanceof Error ? err.message : String(err);
       message.error(text || '删除失败');
@@ -104,16 +109,12 @@ const AppSider: React.FC = () => {
                 tabIndex={0}
                 onClick={() => {
                   const active = creativeSessions.find((s) => s.id === activeCreativeId);
-                  navigate(
-                    active?.hasScript ? '/creative-gen/result' : '/creative-gen',
-                  );
+                  navigate(active ? creativeSessionRoute(active) : '/creative-gen');
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     const active = creativeSessions.find((s) => s.id === activeCreativeId);
-                    navigate(
-                      active?.hasScript ? '/creative-gen/result' : '/creative-gen',
-                    );
+                    navigate(active ? creativeSessionRoute(active) : '/creative-gen');
                   }
                 }}
               >
@@ -155,8 +156,11 @@ const AppSider: React.FC = () => {
                         onClick={() => {
                           void (async () => {
                             await switchCreativeSession(cs.id);
+                            const meta = useCreativeStore
+                              .getState()
+                              .sessions.find((s) => s.id === cs.id);
                             navigate(
-                              cs.hasScript ? '/creative-gen/result' : '/creative-gen',
+                              meta ? creativeSessionRoute(meta) : '/creative-gen',
                             );
                           })();
                         }}
@@ -164,8 +168,11 @@ const AppSider: React.FC = () => {
                           if (e.key === 'Enter') {
                             void (async () => {
                               await switchCreativeSession(cs.id);
+                              const meta = useCreativeStore
+                                .getState()
+                                .sessions.find((s) => s.id === cs.id);
                               navigate(
-                                cs.hasScript ? '/creative-gen/result' : '/creative-gen',
+                                meta ? creativeSessionRoute(meta) : '/creative-gen',
                               );
                             })();
                           }

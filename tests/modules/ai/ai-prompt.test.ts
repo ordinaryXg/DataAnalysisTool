@@ -49,6 +49,7 @@ describe('ai prompts & settings', () => {
     expect(getSystemPrompt('ua_placement')).toContain('发行投放');
     expect(getSystemPrompt('creative_planner')).toContain('创意策划');
     expect(getSystemPrompt('ua_placement')).toContain('单轮分析');
+    expect(getSystemPrompt('storyboard_writer')).toContain('分镜');
   });
 
   it('portfolio system prompt asks for combo report structure', () => {

@@ -3,6 +3,7 @@ import type {
   CreativeSession,
   CreativeSessionMeta,
 } from '../../shared/creative-session';
+import { clampWizardStep } from '../../shared/creative-session';
 import type { AppDatabase } from '../db/database';
 import { kvGet, kvSet } from '../db/database';
 
@@ -16,13 +17,36 @@ function metaOf(session: CreativeSession): CreativeSessionMeta {
     name: session.name,
     hasScript: !!session.script,
     conceptName: session.script?.conceptName ?? session.conceptName ?? '',
+    wizardCompleted: !!session.wizardCompleted,
+    wizardStep: clampWizardStep(session.wizardStep),
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
   };
 }
 
+/** 旧会话无 wizard 字段：有脚本则视为已完成（兼容原「有脚本→结果页」） */
+function resolveWizardFlags(raw: Partial<CreativeSession>): {
+  wizardCompleted: boolean;
+  wizardStep: number;
+} {
+  const hasExplicitCompleted = typeof raw.wizardCompleted === 'boolean';
+  const hasExplicitStep = typeof raw.wizardStep === 'number';
+  const hasScript = !!raw.script;
+  if (!hasExplicitCompleted && !hasExplicitStep) {
+    return {
+      wizardCompleted: hasScript,
+      wizardStep: hasScript ? 5 : 0,
+    };
+  }
+  return {
+    wizardCompleted: hasExplicitCompleted ? !!raw.wizardCompleted : false,
+    wizardStep: clampWizardStep(raw.wizardStep),
+  };
+}
+
 function emptySession(partial?: Partial<CreativeSession>): CreativeSession {
   const ts = nowIso();
+  const flags = resolveWizardFlags(partial ?? {});
   return {
     id: partial?.id ?? randomUUID(),
     name: partial?.name ?? '未命名创意',
@@ -35,6 +59,8 @@ function emptySession(partial?: Partial<CreativeSession>): CreativeSession {
     markdownText: partial?.markdownText ?? '',
     batchSeed: partial?.batchSeed ?? 0,
     editMode: partial?.editMode ?? 'form',
+    wizardCompleted: flags.wizardCompleted,
+    wizardStep: flags.wizardStep,
   };
 }
 
@@ -67,7 +93,7 @@ export class CreativeSessionStore {
   list(): CreativeSessionMeta[] {
     const rows = this.db
       .prepare(
-        `SELECT id, name, has_script, concept_name, created_at, updated_at
+        `SELECT id, name, has_script, concept_name, created_at, updated_at, payload_json
          FROM creative_sessions ORDER BY created_at ASC`,
       )
       .all() as {
@@ -77,15 +103,30 @@ export class CreativeSessionStore {
       concept_name: string;
       created_at: string;
       updated_at: string;
+      payload_json: string;
     }[];
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      hasScript: !!r.has_script,
-      conceptName: r.concept_name,
-      createdAt: r.created_at,
-      updatedAt: r.updated_at,
-    }));
+    return rows.map((r) => {
+      let raw: Partial<CreativeSession> = {};
+      try {
+        raw = JSON.parse(r.payload_json) as Partial<CreativeSession>;
+      } catch {
+        raw = {};
+      }
+      const flags = resolveWizardFlags({
+        ...raw,
+        script: r.has_script ? (raw.script ?? ({} as CreativeSession['script'])) : null,
+      });
+      return {
+        id: r.id,
+        name: r.name,
+        hasScript: !!r.has_script,
+        conceptName: r.concept_name,
+        wizardCompleted: flags.wizardCompleted,
+        wizardStep: flags.wizardStep,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      };
+    });
   }
 
   getActiveId(): string {
@@ -107,6 +148,7 @@ export class CreativeSessionStore {
       throw new Error(`创意数据不存在：${id}`);
     }
     const raw = JSON.parse(row.payload_json) as CreativeSession;
+    const flags = resolveWizardFlags(raw);
     return {
       ...emptySession({ id }),
       ...raw,
@@ -115,6 +157,8 @@ export class CreativeSessionStore {
       markdownText: typeof raw.markdownText === 'string' ? raw.markdownText : '',
       batchSeed: typeof raw.batchSeed === 'number' ? raw.batchSeed : 0,
       editMode: raw.editMode === 'markdown' ? 'markdown' : 'form',
+      wizardCompleted: flags.wizardCompleted,
+      wizardStep: flags.wizardStep,
     };
   }
 
@@ -122,6 +166,8 @@ export class CreativeSessionStore {
     const n = this.list().length + 1;
     const session = emptySession({
       name: name?.trim() || `创意 ${n}`,
+      wizardCompleted: false,
+      wizardStep: 0,
     });
     this.writeSession(session);
     kvSet(this.db, 'active_creative_id', session.id);
@@ -133,6 +179,8 @@ export class CreativeSessionStore {
       ...session,
       hasScript: !!session.script,
       conceptName: session.script?.conceptName ?? session.conceptName ?? '',
+      wizardCompleted: !!session.wizardCompleted,
+      wizardStep: clampWizardStep(session.wizardStep),
       updatedAt: nowIso(),
     };
     this.writeSession(next);
@@ -150,7 +198,14 @@ export class CreativeSessionStore {
     payload: Partial<
       Pick<
         CreativeSession,
-        'selectedTagIds' | 'script' | 'markdownText' | 'batchSeed' | 'editMode' | 'name'
+        | 'selectedTagIds'
+        | 'script'
+        | 'markdownText'
+        | 'batchSeed'
+        | 'editMode'
+        | 'name'
+        | 'wizardStep'
+        | 'wizardCompleted'
       >
     >,
   ): CreativeSession {
@@ -161,6 +216,8 @@ export class CreativeSessionStore {
     if (payload.batchSeed != null) session.batchSeed = payload.batchSeed;
     if (payload.editMode != null) session.editMode = payload.editMode;
     if (payload.name != null && payload.name.trim()) session.name = payload.name.trim();
+    if (payload.wizardStep != null) session.wizardStep = clampWizardStep(payload.wizardStep);
+    if (payload.wizardCompleted != null) session.wizardCompleted = !!payload.wizardCompleted;
     return this.save(session);
   }
 
@@ -171,7 +228,7 @@ export class CreativeSessionStore {
     this.db.prepare('DELETE FROM creative_sessions WHERE id = ?').run(id);
     const remaining = this.list();
     if (remaining.length === 0) {
-      const fresh = emptySession({ name: '创意 1' });
+      const fresh = emptySession({ name: '创意 1', wizardCompleted: false, wizardStep: 0 });
       this.writeSession(fresh);
       kvSet(this.db, 'active_creative_id', fresh.id);
       return { activeId: fresh.id, sessions: this.list() };
@@ -188,6 +245,8 @@ export class CreativeSessionStore {
       ...session,
       hasScript: !!session.script,
       conceptName: session.script?.conceptName ?? session.conceptName ?? '',
+      wizardCompleted: !!session.wizardCompleted,
+      wizardStep: clampWizardStep(session.wizardStep),
     };
     const meta = metaOf(toWrite);
     this.db

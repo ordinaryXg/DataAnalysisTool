@@ -3,24 +3,57 @@ import type { DiagnosisResult } from './types';
 /** 当前仅接入 DeepSeek */
 export type AiProvider = 'deepseek';
 
-/** 职能角色：单轮分析，无多轮对话 */
-export type AiRoleId = 'ua_placement' | 'creative_planner';
+/** 职能角色：分析 / 创意生成（均为单轮，无多轮对话） */
+export type AiRoleId =
+  | 'ua_placement'
+  | 'creative_planner'
+  | 'storyboard_writer'
+  | 'asset_breakdown';
 
 /** DeepSeek V4 思考强度；产品默认 MAX */
 export type AiReasoningEffort = 'high' | 'max';
 
-export const AI_ROLE_OPTIONS: { value: AiRoleId; label: string; desc: string }[] = [
+export type AiRoleOption = {
+  value: AiRoleId;
+  label: string;
+  desc: string;
+  /** 工作台诊断角色；分镜等生成角色为 false */
+  analyzeDefault?: boolean;
+  /** 设置页展示的 prompt 字段；默认 single+portfolio */
+  promptFields?: Array<'single' | 'portfolio'>;
+};
+
+export const AI_ROLE_OPTIONS: AiRoleOption[] = [
   {
     value: 'ua_placement',
     label: '发行投放',
     desc: '从买量与投放效率视角给出汰换与预算建议',
+    analyzeDefault: true,
   },
   {
     value: 'creative_planner',
     label: '创意策划',
     desc: '从创意表现与脚本迭代视角给出改版方向',
+    analyzeDefault: true,
+  },
+  {
+    value: 'storyboard_writer',
+    label: '分镜脚本',
+    desc: '根据创意定位与策划上下文生成 60s 分镜脚本',
+    analyzeDefault: false,
+    promptFields: ['single'],
+  },
+  {
+    value: 'asset_breakdown',
+    label: '资产拆解',
+    desc: '根据分镜脚本拆解场景/角色/UI/特效/音频资产清单',
+    analyzeDefault: false,
+    promptFields: ['single'],
   },
 ];
+
+/** 工作台「默认分析角色」可选列表 */
+export const AI_ANALYZE_ROLE_OPTIONS = AI_ROLE_OPTIONS.filter((o) => o.analyzeDefault);
 
 export const DEEPSEEK_DEFAULT_BASE_URL = 'https://api.deepseek.com';
 export const DEEPSEEK_DEFAULT_MODEL = 'deepseek-v4-flash';
@@ -90,7 +123,12 @@ export type AiInsightRecord = {
 };
 
 export function isAiRoleId(v: unknown): v is AiRoleId {
-  return v === 'ua_placement' || v === 'creative_planner';
+  return (
+    v === 'ua_placement' ||
+    v === 'creative_planner' ||
+    v === 'storyboard_writer' ||
+    v === 'asset_breakdown'
+  );
 }
 
 export function isAiReasoningEffort(v: unknown): v is AiReasoningEffort {

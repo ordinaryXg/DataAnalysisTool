@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type {
   AiAnalyzeRequest,
   AiAnalyzeResponse,
@@ -92,12 +92,93 @@ const api = {
     batchSeed?: number;
     editMode?: CreativeSession['editMode'];
     name?: string;
+    wizardStep?: number;
+    wizardCompleted?: boolean;
   }): Promise<CreativeSession> => ipcRenderer.invoke('save-creative-session-data', payload),
   renameCreativeSession: (id: string, name: string): Promise<CreativeSession> =>
     ipcRenderer.invoke('rename-creative-session', id, name),
 
+  pickCreativeAttachments: (
+    sessionId: string,
+  ): Promise<
+    {
+      id: string;
+      name: string;
+      relPath: string;
+      size: number;
+      addedAt: string;
+    }[]
+  > => ipcRenderer.invoke('pick-creative-attachments', sessionId),
+  openCreativeAttachment: (sessionId: string, relPath: string): Promise<void> =>
+    ipcRenderer.invoke('open-creative-attachment', sessionId, relPath),
+  deleteCreativeAttachment: (sessionId: string, relPath: string): Promise<void> =>
+    ipcRenderer.invoke('delete-creative-attachment', sessionId, relPath),
+
+  pickCreativeRefImage: (
+    sessionId: string,
+  ): Promise<{
+    id: string;
+    name: string;
+    relPath: string;
+    size: number;
+    addedAt: string;
+  } | null> => ipcRenderer.invoke('pick-creative-ref-image', sessionId),
+  importCreativeRefImages: (
+    sessionId: string,
+    filePaths: string[],
+  ): Promise<
+    {
+      id: string;
+      name: string;
+      relPath: string;
+      size: number;
+      addedAt: string;
+    }[]
+  > => ipcRenderer.invoke('import-creative-ref-images', sessionId, filePaths),
+  getCreativeAssetDataUrl: (sessionId: string, relPath: string): Promise<string> =>
+    ipcRenderer.invoke('get-creative-asset-data-url', sessionId, relPath),
+  deleteCreativeRefImage: (sessionId: string, relPath: string): Promise<void> =>
+    ipcRenderer.invoke('delete-creative-ref-image', sessionId, relPath),
+  getPathForFile: (file: File): string => webUtils.getPathForFile(file),
+
   aiAnalyze: (request: AiAnalyzeRequest): Promise<AiAnalyzeResponse> =>
     ipcRenderer.invoke('ai-analyze', request),
+  aiGenerateStoryboard: (
+    ctx: import('../modules/ai').AiStoryboardContext,
+  ): Promise<import('../modules/ai').AiStoryboardResult> =>
+    ipcRenderer.invoke('ai-generate-storyboard', ctx),
+  onAiStoryboardStream: (
+    callback: (event: AiAnalyzeStreamEvent) => void,
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: AiAnalyzeStreamEvent,
+    ) => {
+      callback(payload);
+    };
+    ipcRenderer.on('ai-storyboard-stream', listener);
+    return () => {
+      ipcRenderer.removeListener('ai-storyboard-stream', listener);
+    };
+  },
+  aiGenerateAssetBreakdown: (
+    ctx: import('../modules/ai').AiAssetBreakdownContext,
+  ): Promise<import('../modules/ai').AiAssetBreakdownResult> =>
+    ipcRenderer.invoke('ai-generate-asset-breakdown', ctx),
+  onAiAssetBreakdownStream: (
+    callback: (event: AiAnalyzeStreamEvent) => void,
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: AiAnalyzeStreamEvent,
+    ) => {
+      callback(payload);
+    };
+    ipcRenderer.on('ai-asset-breakdown-stream', listener);
+    return () => {
+      ipcRenderer.removeListener('ai-asset-breakdown-stream', listener);
+    };
+  },
   onAiAnalyzeProgress: (
     callback: (info: {
       current: number;

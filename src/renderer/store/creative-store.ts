@@ -8,6 +8,7 @@ import {
   syncSelectedWithEnabledPool,
 } from '../../modules/tag-pool';
 import type { CreativeSession, CreativeSessionMeta } from '../../shared/creative-session';
+import { clampWizardStep } from '../../shared/creative-session';
 
 type CreativeState = {
   sessions: CreativeSessionMeta[];
@@ -18,6 +19,8 @@ type CreativeState = {
   markdownText: string;
   batchSeed: number;
   editMode: 'form' | 'markdown';
+  wizardStep: number;
+  wizardCompleted: boolean;
   ready: boolean;
   bootstrap: () => Promise<void>;
   switchSession: (id: string) => Promise<void>;
@@ -31,6 +34,8 @@ type CreativeState = {
     editMode?: 'form' | 'markdown';
     selectedTagIds?: string[];
     name?: string;
+    wizardStep?: number;
+    wizardCompleted?: boolean;
   }) => void;
   persist: () => Promise<void>;
 };
@@ -80,6 +85,8 @@ function applySession(session: CreativeSession, set: (p: Partial<CreativeState>)
     markdownText: session.markdownText ?? '',
     batchSeed: session.batchSeed ?? 0,
     editMode: session.editMode === 'markdown' ? 'markdown' : 'form',
+    wizardStep: clampWizardStep(session.wizardStep),
+    wizardCompleted: !!session.wizardCompleted,
   });
 }
 
@@ -92,6 +99,8 @@ export const useCreativeStore = create<CreativeState>((set, get) => ({
   markdownText: '',
   batchSeed: 0,
   editMode: 'form',
+  wizardStep: 0,
+  wizardCompleted: false,
   ready: false,
 
   bootstrap: async () => {
@@ -150,6 +159,8 @@ export const useCreativeStore = create<CreativeState>((set, get) => ({
       batchSeed,
       editMode,
       sessionName,
+      wizardStep,
+      wizardCompleted,
     } = get();
     if (!activeSessionId) return;
     const { enabledTagIds, customTags } = await loadEnabledPool();
@@ -171,6 +182,8 @@ export const useCreativeStore = create<CreativeState>((set, get) => ({
       markdownText,
       batchSeed,
       editMode,
+      wizardStep: clampWizardStep(wizardStep),
+      wizardCompleted,
       name:
         script?.conceptName &&
         (sessionName.startsWith('创意 ') || sessionName === '未命名创意')

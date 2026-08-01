@@ -9,6 +9,7 @@ import {
   type CustomTag,
 } from '../modules/tag-pool';
 import {
+  AI_ANALYZE_ROLE_OPTIONS,
   DEEPSEEK_DEFAULT_BASE_URL,
   DEEPSEEK_DEFAULT_MODEL,
   isAiReasoningEffort,
@@ -126,7 +127,11 @@ export function mergeAppSettings(partial?: Partial<AppSettings> | null): AppSett
   if (!isAiReasoningEffort(merged.aiReasoningEffort)) {
     merged.aiReasoningEffort = DEFAULT_APP_SETTINGS.aiReasoningEffort;
   }
-  if (!isAiRoleId(merged.aiDefaultRole)) {
+  if (
+    !isAiRoleId(merged.aiDefaultRole) ||
+    !AI_ANALYZE_ROLE_OPTIONS.some((o) => o.value === merged.aiDefaultRole)
+  ) {
+    // 生成类角色不可作为工作台默认分析角色
     merged.aiDefaultRole = DEFAULT_APP_SETTINGS.aiDefaultRole;
   }
   if (typeof merged.aiApiKey !== 'string') {
@@ -154,7 +159,7 @@ export function mergeAppSettings(partial?: Partial<AppSettings> | null): AppSett
     'creative.genre_hypercasual': 'core.hypercasual',
     'creative.genre_casual': 'core.casual',
     'creative.genre_midcore_slg': 'core.slg',
-    'creative.genre_hardcore': 'intensity.hardcore',
+    'creative.genre_hardcore': 'core.arpg',
   };
   const remapped = (Array.isArray(merged.enabledTagIds) ? merged.enabledTagIds : [])
     .map((id) => legacyMap[id] ?? id)

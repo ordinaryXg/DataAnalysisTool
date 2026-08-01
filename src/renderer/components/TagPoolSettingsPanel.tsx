@@ -18,10 +18,18 @@ import {
 import {
   CORE_GROUP_LABELS,
   CORE_GROUP_ORDER,
+  CONVERSION_GROUP_LABELS,
+  CONVERSION_GROUP_ORDER,
+  CTA_GROUP_LABELS,
+  CTA_GROUP_ORDER,
   HOOK_GROUP_LABELS,
   HOOK_GROUP_ORDER,
+  INTERACTION_GROUP_LABELS,
+  INTERACTION_GROUP_ORDER,
   TAG_DIMENSION_LABELS,
   TAG_DIMENSION_ORDER,
+  THEME_GROUP_LABELS,
+  THEME_GROUP_ORDER,
   createCustomTagId,
   getEnabledTags,
   resolveTagCatalog,
@@ -144,17 +152,17 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
     const next = new Set(enabledTagIds);
     for (const id of filteredIds) next.add(id);
     onEnabledChange([...next]);
-    message.info('已启用当前筛选结果，请保存设置生效');
+    message.info('已启用当前筛选结果');
   };
 
   const disableAll = () => {
     onEnabledChange([]);
-    message.info('已全部禁用，请保存设置生效');
+    message.info('已全部禁用');
   };
 
   const restorePreset = () => {
     onEnabledChange(restorePresetEnabledState());
-    message.info('已恢复预置启用集（自定义标签已禁用），请保存设置生效');
+    message.info('已恢复预置启用集（自定义标签已禁用）');
   };
 
   const openEdit = (t: TagPoolItem) => {
@@ -188,7 +196,7 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
     onEnabledChange([...enabledTagIds, id]);
     setAddOpen(false);
     setNewLabel('');
-    message.info('已添加自定义标签并启用，请保存设置生效');
+    message.info('已添加自定义标签并启用');
   };
 
   const submitEdit = () => {
@@ -202,13 +210,13 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
       customTags.map((t) => (t.id === editTag.id ? { ...t, label } : t)),
     );
     setEditTag(null);
-    message.info('已更新名称，请保存设置生效');
+    message.info('已更新名称');
   };
 
   const removeCustom = (id: string) => {
     onCustomTagsChange(customTags.filter((t) => t.id !== id));
     onEnabledChange(enabledTagIds.filter((x) => x !== id));
-    message.info('已删除自定义标签，请保存设置生效');
+    message.info('已删除自定义标签');
   };
 
   const collapseItems = TAG_DIMENSION_ORDER.map((dim) => {
@@ -237,6 +245,46 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
         dimTags,
         CORE_GROUP_ORDER,
         CORE_GROUP_LABELS,
+        enabledSet,
+        setEnabled,
+        openEdit,
+        removeCustom,
+      );
+    } else if (dim === 'theme') {
+      body = renderGroupedChips(
+        dimTags,
+        THEME_GROUP_ORDER,
+        THEME_GROUP_LABELS,
+        enabledSet,
+        setEnabled,
+        openEdit,
+        removeCustom,
+      );
+    } else if (dim === 'interaction') {
+      body = renderGroupedChips(
+        dimTags,
+        INTERACTION_GROUP_ORDER,
+        INTERACTION_GROUP_LABELS,
+        enabledSet,
+        setEnabled,
+        openEdit,
+        removeCustom,
+      );
+    } else if (dim === 'conversion') {
+      body = renderGroupedChips(
+        dimTags,
+        CONVERSION_GROUP_ORDER,
+        CONVERSION_GROUP_LABELS,
+        enabledSet,
+        setEnabled,
+        openEdit,
+        removeCustom,
+      );
+    } else if (dim === 'cta') {
+      body = renderGroupedChips(
+        dimTags,
+        CTA_GROUP_ORDER,
+        CTA_GROUP_LABELS,
         enabledSet,
         setEnabled,
         openEdit,
@@ -296,8 +344,8 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
   return (
     <div className="tag-pool-panel">
       <Paragraph type="secondary" style={{ marginTop: 0 }}>
-        含钩子 / 市场（12）/ 受众（12）/ 渠道 / 语言 / 品类等。内置仅可开关。
-        「渠道」「语言」供创意流程「投放与埋点」多选，不出现在创意定位首页；其余已启用标签用于创意定位。
+        含钩子 / 交互 / 转化 / 号召 / 市场 / 受众 / 渠道 / 语言 / 题材 / 玩法等。内置仅可开关。
+        创意定位选用基本配置（市场/受众/渠道/语言/题材/美术/玩法）；钩子/交互/转化/号召在「创意策划」中点选。
       </Paragraph>
 
       <div className="tag-pool-enabled-bar">
@@ -368,12 +416,15 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
         size="small"
         defaultActiveKey={[
           'hook',
+          'interaction',
+          'conversion',
+          'cta',
           'market',
           'audience',
           'channel',
           'language',
-          'core_genre',
           'theme',
+          'core_genre',
         ]}
         items={collapseItems}
       />
