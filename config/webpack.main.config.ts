@@ -17,7 +17,8 @@ export const mainConfig: Configuration = {
   resolve: {
     extensions: ['.js', '.ts', '.jsx', '.tsx', '.css', '.json'],
   },
-  // better-sqlite3 为原生模块，勿打进 bundle
+  // better-sqlite3 含原生 .node（prebuild），保持 external；
+  // 由 forge hooks.packageAfterCopy 拷入安装包 node_modules。
   externals: {
     'better-sqlite3': 'commonjs better-sqlite3',
   },
