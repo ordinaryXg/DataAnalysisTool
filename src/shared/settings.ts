@@ -6,6 +6,7 @@ import {
   listBuiltinTags,
   normalizeCustomTags,
   normalizeEnabledTagIds,
+  normalizeRemovedTagIds,
   type CustomTag,
 } from '../modules/tag-pool';
 import {
@@ -23,6 +24,21 @@ import {
 import { isUiSkinId, type UiSkinId } from './skins';
 
 export type SettingsResultsView = 'list' | 'board';
+
+/** 界面正文字号（Ant Design token + 文档根字号） */
+export type UiFontSize = 12 | 13 | 14 | 15 | 16;
+
+export const UI_FONT_SIZE_OPTIONS: { value: UiFontSize; label: string }[] = [
+  { value: 12, label: '较小 (12)' },
+  { value: 13, label: '默认 (13)' },
+  { value: 14, label: '中等 (14)' },
+  { value: 15, label: '较大 (15)' },
+  { value: 16, label: '最大 (16)' },
+];
+
+export function isUiFontSize(v: unknown): v is UiFontSize {
+  return v === 12 || v === 13 || v === 14 || v === 15 || v === 16;
+}
 
 export type AppSettings = {
   /** 新建/默认选用的策略模板 id；空则沿用模板库 activeId */
@@ -48,6 +64,8 @@ export type AppSettings = {
   creativeExportTemplate: string;
   /** UI 皮肤 */
   uiSkin: UiSkinId;
+  /** 界面字体大小 */
+  uiFontSize: UiFontSize;
   /** AI 服务商（目前仅 deepseek） */
   aiProvider: AiProvider;
   /** DeepSeek API Key（仅本机存储） */
@@ -66,6 +84,8 @@ export type AppSettings = {
   enabledTagIds: string[];
   /** 标签池：用户自定义标签 */
   customTags: CustomTag[];
+  /** 标签池：已移除的内置标签 id（「恢复预置」可清空） */
+  removedTagIds: string[];
 };
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -79,6 +99,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   creativeGenre: 'casual',
   creativeExportTemplate: '',
   uiSkin: 'aurora',
+  uiFontSize: 13,
   aiProvider: 'deepseek',
   aiApiKey: '',
   aiBaseUrl: DEEPSEEK_DEFAULT_BASE_URL,
@@ -88,6 +109,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   aiRolePrompts: {},
   enabledTagIds: getPresetEnabledTagIds(),
   customTags: [],
+  removedTagIds: [],
 };
 
 function normalizeRolePromptPair(raw: unknown): AiRolePromptPair | null {
@@ -110,10 +132,25 @@ function normalizeAiRolePrompts(raw: unknown): AiRolePromptOverrides {
   return out;
 }
 
+/** 内置标签索引缓存（目录为静态常量，避免每次 merge 全表扫描） */
+let cachedBuiltinTags: ReturnType<typeof listBuiltinTags> | null = null;
+let cachedBuiltinIdSet: Set<string> | null = null;
+
+function getBuiltinTagIndex() {
+  if (!cachedBuiltinTags || !cachedBuiltinIdSet) {
+    cachedBuiltinTags = listBuiltinTags();
+    cachedBuiltinIdSet = new Set(cachedBuiltinTags.map((t) => t.id));
+  }
+  return { tags: cachedBuiltinTags, ids: cachedBuiltinIdSet };
+}
+
 export function mergeAppSettings(partial?: Partial<AppSettings> | null): AppSettings {
   const merged = { ...DEFAULT_APP_SETTINGS, ...(partial ?? {}) };
   if (!isUiSkinId(merged.uiSkin)) {
     merged.uiSkin = DEFAULT_APP_SETTINGS.uiSkin;
+  }
+  if (!isUiFontSize(merged.uiFontSize)) {
+    merged.uiFontSize = DEFAULT_APP_SETTINGS.uiFontSize;
   }
   if (merged.aiProvider !== 'deepseek') {
     merged.aiProvider = 'deepseek';
@@ -142,8 +179,11 @@ export function mergeAppSettings(partial?: Partial<AppSettings> | null): AppSett
   }
   merged.aiRolePrompts = normalizeAiRolePrompts(merged.aiRolePrompts);
   merged.customTags = normalizeCustomTags(merged.customTags);
+  const { tags: builtinTags, ids: builtinIds } = getBuiltinTagIndex();
+  merged.removedTagIds = normalizeRemovedTagIds(merged.removedTagIds, builtinIds);
+  const removedSet = new Set(merged.removedTagIds);
   const validTagIds = new Set([
-    ...listBuiltinTags().map((t) => t.id),
+    ...builtinTags.filter((t) => !removedSet.has(t.id)).map((t) => t.id),
     ...merged.customTags.map((t) => t.id),
   ]);
   // 旧版 creative.* id → 新定位维度 id
@@ -166,7 +206,7 @@ export function mergeAppSettings(partial?: Partial<AppSettings> | null): AppSett
     .filter((id) => !id.startsWith('gesture.') && !id.startsWith('creative.gesture'));
   merged.enabledTagIds = normalizeEnabledTagIds(remapped, validTagIds, false);
   merged.enabledTagIds = normalizeEnabledTagIds(
-    ensureEnabledCoversDimensions(merged.enabledTagIds),
+    ensureEnabledCoversDimensions(merged.enabledTagIds, merged.removedTagIds),
     validTagIds,
     false,
   );

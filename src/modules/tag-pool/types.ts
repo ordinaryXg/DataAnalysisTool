@@ -12,7 +12,6 @@ export type TagDimension =
   | 'cta';
 
 export const TAG_DIMENSION_ORDER: TagDimension[] = [
-  'hook',
   'market',
   'audience',
   'channel',
@@ -20,6 +19,7 @@ export const TAG_DIMENSION_ORDER: TagDimension[] = [
   'theme',
   'art_style',
   'core_genre',
+  'hook',
   'interaction',
   'conversion',
   'cta',
@@ -91,39 +91,33 @@ export const TAG_DIMENSION_LABELS: Record<TagDimension, string> = {
 export type CoreGenreGroup =
   | 'rpg'
   | 'strategy'
-  | 'shooter'
-  | 'action'
+  | 'action_shooter'
   | 'adventure'
   | 'sim'
-  | 'casual'
+  | 'casual_social'
   | 'sports'
-  | 'sandbox'
-  | 'social';
+  | 'sandbox';
 
 export const CORE_GROUP_ORDER: CoreGenreGroup[] = [
   'rpg',
   'strategy',
-  'shooter',
-  'action',
+  'action_shooter',
   'adventure',
   'sim',
-  'casual',
+  'casual_social',
   'sports',
   'sandbox',
-  'social',
 ];
 
 export const CORE_GROUP_LABELS: Record<CoreGenreGroup, string> = {
   rpg: 'RPG 角色扮演',
   strategy: '策略类',
-  shooter: '射击类',
-  action: '动作类',
+  action_shooter: '动作/射击类',
   adventure: '冒险/叙事类',
   sim: '模拟/经营类',
-  casual: '休闲类',
+  casual_social: '休闲/社交类',
   sports: '体育/竞速类',
   sandbox: '沙盒/生存类',
-  social: '社交/聚会类',
 };
 
 

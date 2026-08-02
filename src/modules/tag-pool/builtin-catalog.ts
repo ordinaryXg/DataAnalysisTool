@@ -207,8 +207,6 @@ export const BUILTIN_TAGS: TagPoolItem[] = b([
   { id: 'core.mmorpg', label: 'MMORPG', dimension: 'core_genre', group: 'rpg', description: '大型多人在线角色扮演' },
   { id: 'core.mmoarpg', label: 'MMOARPG', dimension: 'core_genre', group: 'rpg', description: 'MMO+动作RPG' },
   { id: 'core.jrpg', label: 'JRPG', dimension: 'core_genre', group: 'rpg', description: '日式角色扮演' },
-  { id: 'core.crpg', label: 'CRPG', dimension: 'core_genre', group: 'rpg', description: '西式/电脑角色扮演' },
-  { id: 'core.trpg', label: 'TRPG', dimension: 'core_genre', group: 'rpg', description: '桌上角色扮演/跑团' },
   { id: 'core.srpg', label: 'SRPG', dimension: 'core_genre', group: 'rpg', description: '策略角色扮演/战棋' },
   { id: 'core.card_rpg', label: '卡牌RPG', dimension: 'core_genre', group: 'rpg', description: '卡牌养成+RPG' },
   { id: 'core.idle_rpg', label: '放置RPG', dimension: 'core_genre', group: 'rpg', description: '挂机养成+RPG' },
@@ -218,8 +216,6 @@ export const BUILTIN_TAGS: TagPoolItem[] = b([
   { id: 'core.roguelike_card', label: '肉鸽卡牌', dimension: 'core_genre', group: 'rpg', description: 'Roguelike+卡牌构筑' },
   { id: 'core.soulslike', label: '类魂', dimension: 'core_genre', group: 'rpg', description: 'Soulslike' },
   { id: 'core.open_world', label: '开放世界', dimension: 'core_genre', group: 'rpg', description: 'Open World' },
-  { id: 'core.bullet_hell_rpg', label: '弹幕射击', dimension: 'core_genre', group: 'rpg', description: 'STG/Bullet Hell' },
-  { id: 'core.mud', label: 'MUD', dimension: 'core_genre', group: 'rpg', description: '文字网游' },
 
   // —— 策略 ——
   { id: 'core.slg', label: 'SLG', dimension: 'core_genre', group: 'strategy', description: '模拟/策略（国内常指战争策略）' },
@@ -236,27 +232,19 @@ export const BUILTIN_TAGS: TagPoolItem[] = b([
   { id: 'core.deckbuilder', label: '牌组构筑', dimension: 'core_genre', group: 'strategy', description: 'Deck Builder' },
   { id: 'core.sandbox_slg', label: '沙盘策略', dimension: 'core_genre', group: 'strategy', description: '大地图沙盘SLG' },
 
-  // —— 射击 ——
-  { id: 'core.fps', label: 'FPS', dimension: 'core_genre', group: 'shooter', description: '第一人称射击' },
-  { id: 'core.tps', label: 'TPS', dimension: 'core_genre', group: 'shooter', description: '第三人称射击' },
-  { id: 'core.tactical_shooter', label: '战术射击', dimension: 'core_genre', group: 'shooter', description: 'Tactical Shooter' },
-  { id: 'core.br', label: '大逃杀', dimension: 'core_genre', group: 'shooter', description: 'Battle Royale' },
-  { id: 'core.looter_shooter', label: '射击刷宝', dimension: 'core_genre', group: 'shooter', description: 'Looter Shooter' },
-  { id: 'core.light_gun', label: '光枪射击', dimension: 'core_genre', group: 'shooter', description: '街机光枪' },
-  { id: 'core.bullet_hell', label: '弹幕射击', dimension: 'core_genre', group: 'shooter', description: '弹幕STG' },
-  { id: 'core.casual_shooter', label: '轻度射击', dimension: 'core_genre', group: 'shooter', description: '休闲/街机射击' },
-
-  // —— 动作 ——
-  { id: 'core.act', label: 'ACT', dimension: 'core_genre', group: 'action', description: '动作游戏' },
-  { id: 'core.action_adventure', label: '动作冒险', dimension: 'core_genre', group: 'action', description: 'Action-Adventure' },
-  { id: 'core.platformer', label: '平台跳跃', dimension: 'core_genre', group: 'action', description: 'Platformer' },
-  { id: 'core.metroidvania', label: '银河恶魔城', dimension: 'core_genre', group: 'action', description: 'Metroidvania' },
-  { id: 'core.slash', label: '割草', dimension: 'core_genre', group: 'action', description: '无双类/一骑当千' },
-  { id: 'core.beat_em_up', label: '清版过关', dimension: 'core_genre', group: 'action', description: "Beat 'em Up" },
-  { id: 'core.stealth', label: '潜行', dimension: 'core_genre', group: 'action', description: 'Stealth' },
-  { id: 'core.fighting', label: '格斗', dimension: 'core_genre', group: 'action', description: 'Fighting / FTG' },
-  { id: 'core.platform_fighter', label: '平台格斗', dimension: 'core_genre', group: 'action', description: 'Platform Fighter' },
-  { id: 'core.rhythm', label: '音游', dimension: 'core_genre', group: 'action', description: 'Rhythm/Music Game' },
+  // —— 动作/射击 ——
+  { id: 'core.fps', label: 'FPS', dimension: 'core_genre', group: 'action_shooter', description: '第一人称射击' },
+  { id: 'core.tps', label: 'TPS', dimension: 'core_genre', group: 'action_shooter', description: '第三人称射击' },
+  { id: 'core.tactical_shooter', label: '战术射击', dimension: 'core_genre', group: 'action_shooter', description: 'Tactical Shooter' },
+  { id: 'core.br', label: '大逃杀', dimension: 'core_genre', group: 'action_shooter', description: 'Battle Royale' },
+  { id: 'core.looter_shooter', label: '射击刷宝', dimension: 'core_genre', group: 'action_shooter', description: 'Looter Shooter' },
+  { id: 'core.bullet_hell', label: '弹幕射击', dimension: 'core_genre', group: 'action_shooter', description: '弹幕STG' },
+  { id: 'core.act', label: 'ACT', dimension: 'core_genre', group: 'action_shooter', description: '动作游戏' },
+  { id: 'core.action_adventure', label: '动作冒险', dimension: 'core_genre', group: 'action_shooter', description: 'Action-Adventure' },
+  { id: 'core.platformer', label: '平台跳跃', dimension: 'core_genre', group: 'action_shooter', description: 'Platformer' },
+  { id: 'core.metroidvania', label: '银河恶魔城', dimension: 'core_genre', group: 'action_shooter', description: 'Metroidvania' },
+  { id: 'core.slash', label: '割草', dimension: 'core_genre', group: 'action_shooter', description: '无双类/一骑当千' },
+  { id: 'core.fighting', label: '格斗', dimension: 'core_genre', group: 'action_shooter', description: 'Fighting / FTG' },
 
   // —— 冒险/叙事 ——
   { id: 'core.avg', label: 'AVG', dimension: 'core_genre', group: 'adventure', description: '冒险游戏' },
@@ -285,22 +273,20 @@ export const BUILTIN_TAGS: TagPoolItem[] = b([
   { id: 'core.colony_sim', label: '殖民模拟', dimension: 'core_genre', group: 'sim', description: 'Colony Sim' },
   { id: 'core.factory', label: '工厂建造', dimension: 'core_genre', group: 'sim', description: 'Factory Builder' },
 
-  // —— 休闲 ——
-  { id: 'core.casual', label: '休闲', dimension: 'core_genre', group: 'casual', description: 'Casual（统称）' },
-  { id: 'core.hypercasual', label: '超休闲', dimension: 'core_genre', group: 'casual', description: 'Hypercasual' },
-  { id: 'core.match3', label: '三消', dimension: 'core_genre', group: 'casual', description: 'Match-3' },
-  { id: 'core.merge', label: '合成消除', dimension: 'core_genre', group: 'casual', description: 'Merge' },
-  { id: 'core.puzzle', label: '解谜', dimension: 'core_genre', group: 'casual', description: 'Puzzle' },
-  { id: 'core.physics_puzzle', label: '物理解谜', dimension: 'core_genre', group: 'casual', description: 'Physics Puzzle' },
-  { id: 'core.logic_puzzle', label: '数独/逻辑', dimension: 'core_genre', group: 'casual', description: 'Logic Puzzle' },
-  { id: 'core.hidden_object', label: '找茬', dimension: 'core_genre', group: 'casual', description: 'Hidden Object' },
-  { id: 'core.runner', label: '跑酷', dimension: 'core_genre', group: 'casual', description: 'Endless Runner' },
-  { id: 'core.io', label: 'IO游戏', dimension: 'core_genre', group: 'casual', description: '.io 多人轻竞技' },
-  { id: 'core.arcade', label: '街机', dimension: 'core_genre', group: 'casual', description: 'Arcade' },
-  { id: 'core.idle_clicker', label: '放置点击', dimension: 'core_genre', group: 'casual', description: 'Idle/Clicker' },
-  { id: 'core.coloring', label: '涂色/填色', dimension: 'core_genre', group: 'casual', description: 'Coloring' },
-  { id: 'core.trivia', label: '答题', dimension: 'core_genre', group: 'casual', description: 'Quiz/Trivia' },
-  { id: 'core.word_edu', label: '单词/教育', dimension: 'core_genre', group: 'casual', description: 'Educational' },
+  // —— 休闲/社交 ——
+  { id: 'core.casual', label: '休闲', dimension: 'core_genre', group: 'casual_social', description: 'Casual（统称）' },
+  { id: 'core.hypercasual', label: '超休闲', dimension: 'core_genre', group: 'casual_social', description: 'Hypercasual' },
+  { id: 'core.match3', label: '三消', dimension: 'core_genre', group: 'casual_social', description: 'Match-3' },
+  { id: 'core.merge', label: '合成消除', dimension: 'core_genre', group: 'casual_social', description: 'Merge' },
+  { id: 'core.puzzle', label: '解谜', dimension: 'core_genre', group: 'casual_social', description: 'Puzzle' },
+  { id: 'core.runner', label: '跑酷', dimension: 'core_genre', group: 'casual_social', description: 'Endless Runner' },
+  { id: 'core.io', label: 'IO游戏', dimension: 'core_genre', group: 'casual_social', description: '.io 多人轻竞技' },
+  { id: 'core.arcade', label: '街机', dimension: 'core_genre', group: 'casual_social', description: 'Arcade' },
+  { id: 'core.idle_clicker', label: '放置点击', dimension: 'core_genre', group: 'casual_social', description: 'Idle/Clicker' },
+  { id: 'core.social', label: '社交游戏', dimension: 'core_genre', group: 'casual_social', description: 'Social Game' },
+  { id: 'core.party', label: '派对游戏', dimension: 'core_genre', group: 'casual_social', description: 'Party Game' },
+  { id: 'core.tabletop', label: '桌游', dimension: 'core_genre', group: 'casual_social', description: 'Tabletop/Board Game' },
+  { id: 'core.werewolf', label: '狼人杀', dimension: 'core_genre', group: 'casual_social', description: '社交推理' },
 
   // —— 体育/竞速 ——
   { id: 'core.sports', label: '体育', dimension: 'core_genre', group: 'sports', description: 'Sports' },
@@ -324,15 +310,6 @@ export const BUILTIN_TAGS: TagPoolItem[] = b([
   { id: 'core.psych_horror', label: '心理恐怖', dimension: 'core_genre', group: 'sandbox', description: 'Psychological Horror' },
   { id: 'core.horror', label: '恐怖', dimension: 'core_genre', group: 'sandbox', description: 'Horror' },
   { id: 'core.immersive_sim', label: '沉浸模拟', dimension: 'core_genre', group: 'sandbox', description: 'Immersive Sim' },
-
-  // —— 社交/聚会 ——
-  { id: 'core.social', label: '社交游戏', dimension: 'core_genre', group: 'social', description: 'Social Game' },
-  { id: 'core.party', label: '派对游戏', dimension: 'core_genre', group: 'social', description: 'Party Game' },
-  { id: 'core.tabletop', label: '桌游', dimension: 'core_genre', group: 'social', description: 'Tabletop/Board Game' },
-  { id: 'core.werewolf', label: '狼人杀', dimension: 'core_genre', group: 'social', description: '社交推理' },
-  { id: 'core.quiz_social', label: '答题社交', dimension: 'core_genre', group: 'social', description: 'Quiz Social' },
-  { id: 'core.avatar', label: '虚拟形象', dimension: 'core_genre', group: 'social', description: 'Avatar/Chat' },
-  { id: 'core.metaverse', label: '元宇宙', dimension: 'core_genre', group: 'social', description: 'Metaverse' },
 
   // —— 题材（题材风格 + IP）——
   { id: 'theme.xianxia', label: '仙侠', dimension: 'theme', group: 'motif', description: '中国修仙/御剑飞行' },

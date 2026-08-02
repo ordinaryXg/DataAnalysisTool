@@ -21,8 +21,9 @@ import { WorkbenchPage } from './pages/WorkbenchPage';
 import { Starfield } from './components/Starfield';
 import { useAnalysisStore } from './store/analysis-store';
 import { useCreativeStore } from './store/creative-store';
-import { applyDocumentSkin, buildAntdTheme } from './theme/skins';
+import { applyDocumentFontSize, applyDocumentSkin, buildAntdTheme } from './theme/skins';
 import type { UiSkinId } from '../shared/skins';
+import type { UiFontSize } from '../shared/settings';
 import { creativeSessionRoute } from '../shared/creative-session';
 import './app.css';
 
@@ -378,33 +379,40 @@ const AppSider: React.FC = () => {
 
 const Bootstrap: React.FC<{
   children: React.ReactNode;
-  onSkinLoaded: (skin: UiSkinId) => void;
-}> = ({ children, onSkinLoaded }) => {
+  onAppearanceLoaded: (skin: UiSkinId, fontSize: UiFontSize) => void;
+}> = ({ children, onAppearanceLoaded }) => {
   const bootstrap = useAnalysisStore((s) => s.bootstrap);
   const bootstrapCreative = useCreativeStore((s) => s.bootstrap);
   useEffect(() => {
     void (async () => {
       try {
         const settings = await window.api.getSettings();
-        onSkinLoaded(settings.uiSkin);
+        onAppearanceLoaded(settings.uiSkin, settings.uiFontSize);
         applyDocumentSkin(settings.uiSkin);
+        applyDocumentFontSize(settings.uiFontSize);
       } catch {
-        onSkinLoaded('aurora');
+        onAppearanceLoaded('aurora', 13);
         applyDocumentSkin('aurora');
+        applyDocumentFontSize(13);
       }
       await Promise.all([bootstrap(), bootstrapCreative()]);
     })();
-  }, [bootstrap, bootstrapCreative, onSkinLoaded]);
+  }, [bootstrap, bootstrapCreative, onAppearanceLoaded]);
   return <>{children}</>;
 };
 
 export const App: React.FC = () => {
   const [uiSkin, setUiSkin] = useState<UiSkinId>('aurora');
-  const antdTheme = buildAntdTheme(uiSkin);
+  const [uiFontSize, setUiFontSize] = useState<UiFontSize>(13);
+  const antdTheme = buildAntdTheme(uiSkin, uiFontSize);
 
   useEffect(() => {
     applyDocumentSkin(uiSkin);
   }, [uiSkin]);
+
+  useEffect(() => {
+    applyDocumentFontSize(uiFontSize);
+  }, [uiFontSize]);
 
   useEffect(() => {
     const onSkinChange = (e: Event) => {
@@ -415,10 +423,24 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('app-skin-change', onSkinChange);
   }, []);
 
+  useEffect(() => {
+    const onFontSizeChange = (e: Event) => {
+      const size = (e as CustomEvent<UiFontSize>).detail;
+      if (size) setUiFontSize(size);
+    };
+    window.addEventListener('app-font-size-change', onFontSizeChange);
+    return () => window.removeEventListener('app-font-size-change', onFontSizeChange);
+  }, []);
+
   return (
     <ConfigProvider locale={zhCN} theme={antdTheme}>
       <HashRouter>
-        <Bootstrap onSkinLoaded={setUiSkin}>
+        <Bootstrap
+          onAppearanceLoaded={(skin, fontSize) => {
+            setUiSkin(skin);
+            setUiFontSize(fontSize);
+          }}
+        >
           <div className="app-shell">
             <Starfield />
             <header className="app-titlebar" aria-hidden>

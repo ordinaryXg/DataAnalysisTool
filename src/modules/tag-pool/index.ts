@@ -18,6 +18,7 @@ export {
 export {
   normalizeCustomTags,
   normalizeEnabledTagIds,
+  normalizeRemovedTagIds,
 } from './normalize';
 export {
   createCustomTagId,

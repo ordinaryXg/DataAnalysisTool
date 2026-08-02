@@ -409,6 +409,13 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
       document.body.setAttribute('data-skin', settings.uiSkin);
       window.dispatchEvent(new CustomEvent('app-skin-change', { detail: settings.uiSkin }));
     }
+    if (typeof document !== 'undefined' && settings.uiFontSize) {
+      document.documentElement.style.setProperty('--ag-font-size', `${settings.uiFontSize}px`);
+      document.documentElement.style.fontSize = `${settings.uiFontSize}px`;
+      window.dispatchEvent(
+        new CustomEvent('app-font-size-change', { detail: settings.uiFontSize }),
+      );
+    }
   },
   drillToListByAction: (action) =>
     set({

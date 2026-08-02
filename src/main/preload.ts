@@ -42,8 +42,16 @@ const api = {
   exportMarkdown: (content: string, defaultFileName?: string): Promise<string | null> =>
     ipcRenderer.invoke('export-markdown', { content, defaultFileName }),
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('get-settings'),
+  getTagPoolSettings: (): Promise<{
+    enabledTagIds: string[];
+    customTags: AppSettings['customTags'];
+    removedTagIds: string[];
+    creativeExportTemplate: string;
+  }> => ipcRenderer.invoke('get-tag-pool-settings'),
   saveSettings: (settings: AppSettings): Promise<AppSettings> =>
     ipcRenderer.invoke('save-settings', settings),
+  patchSettings: (patch: Partial<AppSettings>): Promise<AppSettings> =>
+    ipcRenderer.invoke('patch-settings', patch),
   getAppInfo: (): Promise<{ name: string; version: string; userDataPath: string }> =>
     ipcRenderer.invoke('get-app-info'),
   openUserDataPath: (): Promise<string> => ipcRenderer.invoke('open-user-data-path'),

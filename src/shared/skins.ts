@@ -22,9 +22,9 @@ export const UI_SKIN_OPTIONS: {
   },
   {
     id: 'pulse',
-    label: '脉冲青',
-    desc: '高对比 · 青蓝辉光更强',
-    swatch: ['#2eb8ff', '#06101f', '#6aecff'],
+    label: '淡黄暖',
+    desc: '偏淡暖黄 · 柔和玻璃',
+    swatch: ['#d4b56a', '#1a1610', '#e8d4a8'],
   },
 ];
 

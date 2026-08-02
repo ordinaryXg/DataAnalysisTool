@@ -90,6 +90,36 @@ export const WorkbenchPage: React.FC = () => {
   const [aiStreamText, setAiStreamText] = useState('');
   const [aiStreamReasoning, setAiStreamReasoning] = useState('');
   const [aiStreamPhaseLabel, setAiStreamPhaseLabel] = useState<string | undefined>();
+  const aiPendingTextRef = useRef('');
+  const aiPendingReasoningRef = useRef('');
+  const aiFlushTimerRef = useRef<number | null>(null);
+
+  const resultIndexMap = useMemo(() => {
+    const m = new Map<DiagnosisResult, number>();
+    results.forEach((r, i) => m.set(r, i));
+    return m;
+  }, [results]);
+
+  const flushAiStreamBuffers = useCallback(() => {
+    aiFlushTimerRef.current = null;
+    if (aiPendingReasoningRef.current) {
+      const chunk = aiPendingReasoningRef.current;
+      aiPendingReasoningRef.current = '';
+      setAiStreamReasoning((prev) => prev + chunk);
+    }
+    if (aiPendingTextRef.current) {
+      const chunk = aiPendingTextRef.current;
+      aiPendingTextRef.current = '';
+      setAiStreamText((prev) => prev + chunk);
+    }
+  }, []);
+
+  const scheduleAiStreamFlush = useCallback(() => {
+    if (aiFlushTimerRef.current != null) return;
+    aiFlushTimerRef.current = window.setTimeout(() => {
+      flushAiStreamBuffers();
+    }, 80);
+  }, [flushAiStreamBuffers]);
 
   useEffect(() => {
     void (async () => {
@@ -120,6 +150,12 @@ export const WorkbenchPage: React.FC = () => {
       setAiLoading(true);
       setAiError(null);
       setAiResponse(null);
+      if (aiFlushTimerRef.current != null) {
+        window.clearTimeout(aiFlushTimerRef.current);
+        aiFlushTimerRef.current = null;
+      }
+      aiPendingTextRef.current = '';
+      aiPendingReasoningRef.current = '';
       setAiStreamText('');
       setAiStreamReasoning('');
       setAiStreamPhaseLabel(
@@ -143,27 +179,32 @@ export const WorkbenchPage: React.FC = () => {
       });
       const offStream = window.api.onAiAnalyzeStream((ev) => {
         if (ev.deltaText) {
-          setAiStreamText((prev) => prev + ev.deltaText);
+          aiPendingTextRef.current += ev.deltaText;
           setAiStreamPhaseLabel('正在输出分析结论…');
+          scheduleAiStreamFlush();
         }
         if (ev.deltaReasoning) {
-          setAiStreamReasoning((prev) => prev + ev.deltaReasoning);
+          aiPendingReasoningRef.current += ev.deltaReasoning;
           setAiStreamPhaseLabel('模型思考中…');
+          scheduleAiStreamFlush();
         }
         if (ev.phase === 'error' && ev.error) {
+          flushAiStreamBuffers();
           setAiError(ev.error);
+        }
+        if (ev.phase === 'done') {
+          flushAiStreamBuffers();
         }
       });
 
       try {
-        // 结构化克隆更稳妥，避免 IPC 携带不可序列化字段
-        const payload = JSON.parse(JSON.stringify(targets)) as DiagnosisResult[];
         const res = await window.api.aiAnalyze({
-          results: payload,
+          results: targets,
           role: aiRole,
           templateName,
           mode,
         });
+        flushAiStreamBuffers();
         setAiResponse(res);
         if (mode === 'portfolio') {
           if (res.items[0]?.error) {
@@ -185,7 +226,7 @@ export const WorkbenchPage: React.FC = () => {
           if (mode === 'single' && targets.length === 1) {
             const item = res.items[0];
             if (item && !item.error && item.text) {
-              const idx = results.indexOf(targets[0]);
+              const idx = resultIndexMap.get(targets[0]) ?? -1;
               if (idx >= 0) {
                 try {
                   await saveAiInsight(idx, {
@@ -211,12 +252,25 @@ export const WorkbenchPage: React.FC = () => {
       } finally {
         offProgress();
         offStream();
+        if (aiFlushTimerRef.current != null) {
+          window.clearTimeout(aiFlushTimerRef.current);
+          aiFlushTimerRef.current = null;
+        }
         setAiLoading(false);
         setAiProgress(null);
         setAiStreamPhaseLabel(undefined);
       }
     },
-    [activeTemplateId, aiLoading, aiRole, results, saveAiInsight, templates],
+    [
+      activeTemplateId,
+      aiLoading,
+      aiRole,
+      flushAiStreamBuffers,
+      resultIndexMap,
+      saveAiInsight,
+      scheduleAiStreamFlush,
+      templates,
+    ],
   );
 
   const baseColumns: ColumnsType<DiagnosisResult> = useMemo(
@@ -286,7 +340,7 @@ export const WorkbenchPage: React.FC = () => {
         width: 168,
         fixed: 'right',
         render: (_: unknown, record) => {
-          const idx = results.indexOf(record);
+          const idx = resultIndexMap.get(record) ?? -1;
           return (
             <Space size={0}>
               <Button
@@ -312,7 +366,7 @@ export const WorkbenchPage: React.FC = () => {
         },
       },
     ],
-    [aiLoading, navigate, results, runAiAnalyze],
+    [aiLoading, navigate, resultIndexMap, runAiAnalyze],
   );
 
   const { columns, scrollX } = useResizableColumns(baseColumns);
@@ -462,7 +516,7 @@ export const WorkbenchPage: React.FC = () => {
             <div className="workbench-table-wrap">
               <Table<DiagnosisResult>
                 rowKey={(r) => {
-                  const idx = results.indexOf(r);
+                  const idx = resultIndexMap.get(r) ?? -1;
                   const d = r.row;
                   return [
                     idx >= 0 ? String(idx) : 'x',

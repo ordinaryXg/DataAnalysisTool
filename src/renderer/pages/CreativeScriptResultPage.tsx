@@ -57,7 +57,11 @@ export const CreativeScriptResultPage: React.FC = () => {
         const settings = await window.api.getSettings();
         setExportTemplate(settings.creativeExportTemplate ?? '');
         setPoolTags(
-          getEnabledTags(settings.enabledTagIds ?? [], settings.customTags ?? []),
+          getEnabledTags(
+            settings.enabledTagIds ?? [],
+            settings.customTags ?? [],
+            settings.removedTagIds ?? [],
+          ),
         );
       } catch {
         /* ignore */

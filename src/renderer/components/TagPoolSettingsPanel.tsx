@@ -1,16 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Button,
   Collapse,
   Input,
   Modal,
+  Popconfirm,
   Select,
   Space,
   Typography,
   message,
 } from 'antd';
 import {
-  DeleteOutlined,
+  CloseOutlined,
   EditOutlined,
   PlusOutlined,
   UndoOutlined,
@@ -33,7 +34,6 @@ import {
   createCustomTagId,
   getEnabledTags,
   resolveTagCatalog,
-  restorePresetEnabledState,
   type CustomTag,
   type TagDimension,
   type TagPoolItem,
@@ -44,8 +44,13 @@ const { Text, Paragraph } = Typography;
 export type TagPoolSettingsPanelProps = {
   enabledTagIds: string[];
   customTags: CustomTag[];
+  removedTagIds: string[];
   onEnabledChange: (ids: string[]) => void;
   onCustomTagsChange: (tags: CustomTag[]) => void;
+  /** 原子删除（内置写入 removed + 禁用；自定义从库移除） */
+  onDeleteTag: (tag: TagPoolItem) => void;
+  /** 恢复预置启用集并清空已移除内置标签 */
+  onRestorePreset: () => void;
 };
 
 function matchesSearch(tag: TagPoolItem, q: string): boolean {
@@ -59,9 +64,9 @@ function renderGroupedChips(
   groupOrder: readonly string[],
   groupLabels: Record<string, string>,
   enabledSet: Set<string>,
-  setEnabled: (id: string, on: boolean) => void,
+  onToggle: (id: string, on: boolean) => void,
   onEdit: (t: TagPoolItem) => void,
-  onDelete: (id: string) => void,
+  onDelete: (t: TagPoolItem) => void,
 ) {
   return (
     <div className="tag-pool-groups">
@@ -79,13 +84,9 @@ function renderGroupedChips(
                   key={t.id}
                   tag={t}
                   checked={enabledSet.has(t.id)}
-                  onToggle={(on) => setEnabled(t.id, on)}
-                  onEdit={
-                    t.builtin
-                      ? undefined
-                      : () => onEdit(t)
-                  }
-                  onDelete={t.builtin ? undefined : () => onDelete(t.id)}
+                  onToggle={onToggle}
+                  onEdit={t.builtin ? undefined : onEdit}
+                  onDelete={onDelete}
                 />
               ))}
             </div>
@@ -101,9 +102,9 @@ function renderGroupedChips(
                 key={t.id}
                 tag={t}
                 checked={enabledSet.has(t.id)}
-                onToggle={(on) => setEnabled(t.id, on)}
-                onEdit={t.builtin ? undefined : () => onEdit(t)}
-                onDelete={t.builtin ? undefined : () => onDelete(t.id)}
+                onToggle={onToggle}
+                onEdit={t.builtin ? undefined : onEdit}
+                onDelete={onDelete}
               />
             ))}
         </div>
@@ -115,21 +116,27 @@ function renderGroupedChips(
 export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
   enabledTagIds,
   customTags,
+  removedTagIds,
   onEnabledChange,
   onCustomTagsChange,
+  onDeleteTag,
+  onRestorePreset,
 }) => {
   const [search, setSearch] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [newLabel, setNewLabel] = useState('');
-  const [newDimension, setNewDimension] = useState<TagDimension>('hook');
+  const [newDimension, setNewDimension] = useState<TagDimension>('market');
   const [editTag, setEditTag] = useState<CustomTag | null>(null);
   const [editLabel, setEditLabel] = useState('');
 
-  const catalog = useMemo(() => resolveTagCatalog(customTags), [customTags]);
+  const catalog = useMemo(
+    () => resolveTagCatalog(customTags, removedTagIds),
+    [customTags, removedTagIds],
+  );
   const enabledSet = useMemo(() => new Set(enabledTagIds), [enabledTagIds]);
   const enabledTags = useMemo(
-    () => getEnabledTags(enabledTagIds, customTags),
-    [enabledTagIds, customTags],
+    () => getEnabledTags(enabledTagIds, customTags, removedTagIds),
+    [enabledTagIds, customTags, removedTagIds],
   );
 
   const filtered = useMemo(
@@ -139,42 +146,51 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
 
   const filteredIds = useMemo(() => filtered.map((t) => t.id), [filtered]);
 
-  const setEnabled = (id: string, on: boolean) => {
-    if (on) {
-      if (enabledSet.has(id)) return;
-      onEnabledChange([...enabledTagIds, id]);
-    } else {
-      onEnabledChange(enabledTagIds.filter((x) => x !== id));
-    }
-  };
+  const setEnabled = useCallback(
+    (id: string, on: boolean) => {
+      if (on) {
+        if (enabledSet.has(id)) return;
+        onEnabledChange([...enabledTagIds, id]);
+      } else {
+        onEnabledChange(enabledTagIds.filter((x) => x !== id));
+      }
+    },
+    [enabledSet, enabledTagIds, onEnabledChange],
+  );
 
-  const selectFiltered = () => {
+  const selectFiltered = useCallback(() => {
     const next = new Set(enabledTagIds);
     for (const id of filteredIds) next.add(id);
     onEnabledChange([...next]);
     message.info('已启用当前筛选结果');
-  };
+  }, [enabledTagIds, filteredIds, onEnabledChange]);
 
-  const disableAll = () => {
+  const disableAll = useCallback(() => {
     onEnabledChange([]);
     message.info('已全部禁用');
-  };
+  }, [onEnabledChange]);
 
-  const restorePreset = () => {
-    onEnabledChange(restorePresetEnabledState());
-    message.info('已恢复预置启用集（自定义标签已禁用）');
-  };
+  const restorePreset = useCallback(() => {
+    onRestorePreset();
+  }, [onRestorePreset]);
 
-  const openEdit = (t: TagPoolItem) => {
+  const openEdit = useCallback((t: TagPoolItem) => {
     setEditTag({ id: t.id, label: t.label, dimension: t.dimension });
     setEditLabel(t.label);
-  };
+  }, []);
 
-  const openAddForDimension = (dim: TagDimension) => {
+  const openAddForDimension = useCallback((dim: TagDimension) => {
     setNewDimension(dim);
     setNewLabel('');
     setAddOpen(true);
-  };
+  }, []);
+
+  const removeTag = useCallback(
+    (tag: TagPoolItem) => {
+      onDeleteTag(tag);
+    },
+    [onDeleteTag],
+  );
 
   const submitAdd = () => {
     const label = newLabel.trim();
@@ -213,13 +229,7 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
     message.info('已更新名称');
   };
 
-  const removeCustom = (id: string) => {
-    onCustomTagsChange(customTags.filter((t) => t.id !== id));
-    onEnabledChange(enabledTagIds.filter((x) => x !== id));
-    message.info('已删除自定义标签');
-  };
-
-  const collapseItems = TAG_DIMENSION_ORDER.map((dim) => {
+  const collapseItems = useMemo(() => TAG_DIMENSION_ORDER.map((dim) => {
     const dimTags = filtered.filter((t) => t.dimension === dim);
     const totalInDim = catalog.filter((t) => t.dimension === dim).length;
 
@@ -238,7 +248,7 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
         enabledSet,
         setEnabled,
         openEdit,
-        removeCustom,
+        removeTag,
       );
     } else if (dim === 'core_genre') {
       body = renderGroupedChips(
@@ -248,7 +258,7 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
         enabledSet,
         setEnabled,
         openEdit,
-        removeCustom,
+        removeTag,
       );
     } else if (dim === 'theme') {
       body = renderGroupedChips(
@@ -258,7 +268,7 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
         enabledSet,
         setEnabled,
         openEdit,
-        removeCustom,
+        removeTag,
       );
     } else if (dim === 'interaction') {
       body = renderGroupedChips(
@@ -268,7 +278,7 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
         enabledSet,
         setEnabled,
         openEdit,
-        removeCustom,
+        removeTag,
       );
     } else if (dim === 'conversion') {
       body = renderGroupedChips(
@@ -278,7 +288,7 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
         enabledSet,
         setEnabled,
         openEdit,
-        removeCustom,
+        removeTag,
       );
     } else if (dim === 'cta') {
       body = renderGroupedChips(
@@ -288,7 +298,7 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
         enabledSet,
         setEnabled,
         openEdit,
-        removeCustom,
+        removeTag,
       );
     } else {
       body = (
@@ -298,9 +308,9 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
               key={t.id}
               tag={t}
               checked={enabledSet.has(t.id)}
-              onToggle={(on) => setEnabled(t.id, on)}
-              onEdit={t.builtin ? undefined : () => openEdit(t)}
-              onDelete={t.builtin ? undefined : () => removeCustom(t.id)}
+              onToggle={setEnabled}
+              onEdit={t.builtin ? undefined : openEdit}
+              onDelete={removeTag}
             />
           ))}
         </div>
@@ -339,13 +349,23 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
       ),
       children: body,
     };
-  });
+  }), [
+    catalog,
+    enabledSet,
+    filtered,
+    openAddForDimension,
+    openEdit,
+    removeTag,
+    search,
+    setEnabled,
+  ]);
 
   return (
     <div className="tag-pool-panel">
       <Paragraph type="secondary" style={{ marginTop: 0 }}>
-        含钩子 / 交互 / 转化 / 号召 / 市场 / 受众 / 渠道 / 语言 / 题材 / 玩法等。内置仅可开关。
-        创意定位选用基本配置（市场/受众/渠道/语言/题材/美术/玩法）；钩子/交互/转化/号召在「创意策划」中点选。
+        含钩子 / 交互 / 转化 / 号召 / 市场 / 受众 / 渠道 / 语言 / 题材 / 玩法等。
+        点击标签开关；右侧「×」可删除（内置可经「恢复预置」找回）。
+        创意定位选用基本配置；钩子/交互/转化/号召在「创意策划」中点选。
       </Paragraph>
 
       <div className="tag-pool-enabled-bar">
@@ -359,19 +379,13 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
         {enabledTags.length > 0 ? (
           <div className="tag-pool-chips tag-pool-enabled-chips">
             {enabledTags.map((t) => (
-              <button
+              <TagChip
                 key={t.id}
-                type="button"
-                className="tag-pool-chip is-on tag-pool-enabled-chip"
-                title={`${TAG_DIMENSION_LABELS[t.dimension]} · ${t.id}（点击关闭）`}
-                onClick={() => setEnabled(t.id, false)}
-              >
-                <span className="tag-pool-chip-main">
-                  <span className="tag-pool-chip-dot" aria-hidden />
-                  <span className="tag-pool-chip-label">{t.label}</span>
-                  {!t.builtin && <span className="tag-pool-chip-custom">自</span>}
-                </span>
-              </button>
+                tag={t}
+                checked
+                onToggle={setEnabled}
+                onDelete={removeTag}
+              />
             ))}
           </div>
         ) : (
@@ -394,7 +408,7 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
           {search.trim() ? `（筛选 ${filtered.length}）` : ''}
         </Text>
         <Button size="small" onClick={selectFiltered}>
-          全选当前筛选
+          开启当前筛选
         </Button>
         <Button size="small" onClick={disableAll}>
           全部禁用
@@ -406,7 +420,7 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
           size="small"
           type="primary"
           icon={<PlusOutlined />}
-          onClick={() => openAddForDimension('hook')}
+          onClick={() => openAddForDimension('market')}
         >
           新增标签
         </Button>
@@ -414,18 +428,8 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
 
       <Collapse
         size="small"
-        defaultActiveKey={[
-          'hook',
-          'interaction',
-          'conversion',
-          'cta',
-          'market',
-          'audience',
-          'channel',
-          'language',
-          'theme',
-          'core_genre',
-        ]}
+        destroyOnHidden
+        defaultActiveKey={['market']}
         items={collapseItems}
       />
 
@@ -481,12 +485,12 @@ export const TagPoolSettingsPanel: React.FC<TagPoolSettingsPanelProps> = ({
   );
 };
 
-function TagChip(props: {
+const TagChip = React.memo(function TagChip(props: {
   tag: TagPoolItem;
   checked: boolean;
-  onToggle: (on: boolean) => void;
-  onEdit?: () => void;
-  onDelete?: () => void;
+  onToggle: (id: string, on: boolean) => void;
+  onEdit?: (t: TagPoolItem) => void;
+  onDelete: (t: TagPoolItem) => void;
 }) {
   const { tag, checked, onToggle, onEdit, onDelete } = props;
   return (
@@ -497,7 +501,7 @@ function TagChip(props: {
       <button
         type="button"
         className="tag-pool-chip-main"
-        onClick={() => onToggle(!checked)}
+        onClick={() => onToggle(tag.id, !checked)}
         aria-pressed={checked}
       >
         <span className="tag-pool-chip-dot" aria-hidden />
@@ -509,21 +513,35 @@ function TagChip(props: {
           type="button"
           className="tag-pool-chip-action"
           aria-label="编辑"
-          onClick={onEdit}
+          onClick={() => onEdit(tag)}
         >
           <EditOutlined />
         </button>
       )}
-      {onDelete && (
+      <Popconfirm
+        title="删除标签"
+        description={
+          tag.builtin
+            ? `确定从标签池移除「${tag.label}」？可通过「恢复预置」找回。`
+            : `确定删除自定义标签「${tag.label}」？此操作不可撤销。`
+        }
+        okText="删除"
+        cancelText="取消"
+        okButtonProps={{ danger: true }}
+        placement="topRight"
+        onConfirm={() => onDelete(tag)}
+      >
         <button
           type="button"
-          className="tag-pool-chip-action is-danger"
-          aria-label="删除"
-          onClick={onDelete}
+          className="tag-pool-chip-remove"
+          aria-label={`删除 ${tag.label}`}
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
         >
-          <DeleteOutlined />
+          <CloseOutlined />
         </button>
-      )}
+      </Popconfirm>
     </span>
   );
-}
+});
+

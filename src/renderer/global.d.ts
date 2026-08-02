@@ -36,7 +36,14 @@ declare global {
       exportResults(results: DiagnosisResult[]): Promise<string | null>;
       exportMarkdown(content: string, defaultFileName?: string): Promise<string | null>;
       getSettings(): Promise<AppSettings>;
+      getTagPoolSettings(): Promise<{
+        enabledTagIds: string[];
+        customTags: AppSettings['customTags'];
+        removedTagIds: string[];
+        creativeExportTemplate: string;
+      }>;
       saveSettings(settings: AppSettings): Promise<AppSettings>;
+      patchSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
       getAppInfo(): Promise<{ name: string; version: string; userDataPath: string }>;
       openUserDataPath(): Promise<string>;
       listWorkbenches(): Promise<WorkbenchSessionMeta[]>;

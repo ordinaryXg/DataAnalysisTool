@@ -3,6 +3,7 @@
  */
 import type { ThemeConfig } from 'antd';
 import { theme } from 'antd';
+import type { UiFontSize } from '../../shared/settings';
 import type { UiSkinId } from '../../shared/skins';
 
 type SkinPalette = {
@@ -49,22 +50,22 @@ const PALETTES: Record<UiSkinId, SkinPalette> = {
       '0 0 0 1px rgba(170, 190, 210, 0.28), 0 0 14px rgba(120, 150, 180, 0.28), 0 8px 20px rgba(0, 0, 0, 0.3)',
   },
   pulse: {
-    accent: '#2eb8ff',
-    accentSoft: '#6ad4ff',
-    accentBright: '#6aecff',
-    bgBase: '#050b14',
-    text: '#eaf7ff',
-    textSecondary: '#7eb6d8',
-    border: 'rgba(80, 200, 255, 0.32)',
-    glow: 'rgba(46, 184, 255, 0.5)',
-    container: 'rgba(10, 28, 52, 0.65)',
-    elevated: 'rgba(8, 22, 42, 0.95)',
+    accent: '#d4b56a',
+    accentSoft: '#e0c788',
+    accentBright: '#e8d4a8',
+    bgBase: '#12100c',
+    text: '#f5f0e6',
+    textSecondary: '#b8a88a',
+    border: 'rgba(212, 181, 106, 0.28)',
+    glow: 'rgba(212, 181, 106, 0.35)',
+    container: 'rgba(36, 30, 20, 0.62)',
+    elevated: 'rgba(28, 24, 16, 0.94)',
     primaryShadow:
-      '0 0 0 1px rgba(106, 236, 255, 0.4), 0 0 20px rgba(46, 184, 255, 0.55), 0 8px 24px rgba(0, 80, 160, 0.35)',
+      '0 0 0 1px rgba(232, 212, 168, 0.32), 0 0 16px rgba(212, 181, 106, 0.38), 0 8px 22px rgba(60, 40, 10, 0.35)',
   },
 };
 
-export function buildAntdTheme(skin: UiSkinId): ThemeConfig {
+export function buildAntdTheme(skin: UiSkinId, fontSize: UiFontSize = 13): ThemeConfig {
   const p = PALETTES[skin];
   return {
     algorithm: theme.darkAlgorithm,
@@ -88,8 +89,8 @@ export function buildAntdTheme(skin: UiSkinId): ThemeConfig {
       borderRadiusLG: 14,
       borderRadiusSM: 8,
       fontFamily: '"IBM Plex Sans", "Segoe UI", sans-serif',
-      fontSize: 13,
-      controlHeight: 34,
+      fontSize,
+      controlHeight: Math.round(34 + (fontSize - 13) * 1.5),
       boxShadow: `0 0 0 1px ${p.border}, 0 12px 40px rgba(0, 0, 0, 0.45)`,
       boxShadowSecondary: `0 0 0 1px ${p.border}, 0 8px 24px rgba(0, 0, 0, 0.35)`,
     },
@@ -164,4 +165,9 @@ export const aetherAntdTheme = buildAntdTheme('aurora');
 export function applyDocumentSkin(skin: UiSkinId): void {
   document.documentElement.setAttribute('data-skin', skin);
   document.body.setAttribute('data-skin', skin);
+}
+
+export function applyDocumentFontSize(size: UiFontSize): void {
+  document.documentElement.style.setProperty('--ag-font-size', `${size}px`);
+  document.documentElement.style.fontSize = `${size}px`;
 }

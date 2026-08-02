@@ -37,22 +37,56 @@ type CreativeState = {
     wizardStep?: number;
     wizardCompleted?: boolean;
   }) => void;
+  /** 防抖落库（输入高频路径） */
+  schedulePersist: () => void;
+  /** 立即落库并取消未执行的防抖（切换/离开/生成完成） */
+  flushPersist: () => Promise<void>;
+  /** @deprecated 等同 flushPersist，保留给 await 调用方 */
   persist: () => Promise<void>;
 };
 
+const PERSIST_DEBOUNCE_MS = 420;
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let persistChain: Promise<void> = Promise.resolve();
+
 async function loadEnabledPool() {
-  const settings = await window.api.getSettings();
+  const slice = await window.api.getTagPoolSettings();
   return {
-    enabledTagIds: settings.enabledTagIds ?? [],
-    customTags: settings.customTags ?? [],
+    enabledTagIds: slice.enabledTagIds ?? [],
+    customTags: slice.customTags ?? [],
   };
+}
+
+const POOL_CACHE_TTL_MS = 4000;
+let poolCache:
+  | { at: number; enabledTagIds: string[]; customTags: Awaited<ReturnType<typeof loadEnabledPool>>['customTags'] }
+  | null = null;
+
+async function loadEnabledPoolCached() {
+  if (poolCache && Date.now() - poolCache.at < POOL_CACHE_TTL_MS) {
+    return poolCache;
+  }
+  const pool = await loadEnabledPool();
+  poolCache = { at: Date.now(), ...pool };
+  return poolCache;
+}
+
+/** 设置变更后使标签池缓存失效（由渲染进程事件触发时可再调） */
+export function invalidateCreativeEnabledPoolCache() {
+  poolCache = null;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('app-settings-saved', () => {
+    invalidateCreativeEnabledPoolCache();
+  });
 }
 
 /** 空选或与启用池不同步时，补齐「每维度至少一个」 */
 async function normalizeSessionSelection(
   session: CreativeSession,
 ): Promise<CreativeSession> {
-  const { enabledTagIds, customTags } = await loadEnabledPool();
+  const { enabledTagIds, customTags } = await loadEnabledPoolCached();
   const nextIds =
     !session.selectedTagIds?.length
       ? pickDefaultSelectedTagIds(enabledTagIds, customTags)
@@ -90,67 +124,31 @@ function applySession(session: CreativeSession, set: (p: Partial<CreativeState>)
   });
 }
 
-export const useCreativeStore = create<CreativeState>((set, get) => ({
-  sessions: [],
-  activeSessionId: '',
-  sessionName: '',
-  selectedTagIds: [],
-  script: null,
-  markdownText: '',
-  batchSeed: 0,
-  editMode: 'form',
-  wizardStep: 0,
-  wizardCompleted: false,
-  ready: false,
+function patchSessionMeta(
+  sessions: CreativeSessionMeta[],
+  saved: CreativeSession,
+): CreativeSessionMeta[] {
+  const meta: CreativeSessionMeta = {
+    id: saved.id,
+    name: saved.name,
+    hasScript: !!saved.script,
+    conceptName: saved.script?.conceptName ?? '',
+    wizardCompleted: !!saved.wizardCompleted,
+    wizardStep: clampWizardStep(saved.wizardStep),
+    createdAt: saved.createdAt,
+    updatedAt: saved.updatedAt,
+  };
+  let found = false;
+  const next = sessions.map((s) => {
+    if (s.id !== saved.id) return s;
+    found = true;
+    return meta;
+  });
+  return found ? next : [meta, ...next];
+}
 
-  bootstrap: async () => {
-    const [sessions, activeId] = await Promise.all([
-      window.api.listCreativeSessions(),
-      window.api.getActiveCreativeSessionId(),
-    ]);
-    const id = activeId || sessions[0]?.id;
-    if (!id) {
-      set({ sessions, ready: true });
-      return;
-    }
-    let session = await window.api.getCreativeSession(id);
-    session = await normalizeSessionSelection(session);
-    const list = await window.api.listCreativeSessions();
-    set({ sessions: list, ready: true });
-    applySession(session, set);
-  },
-
-  switchSession: async (id: string) => {
-    await window.api.setActiveCreativeSessionId(id);
-    let session = await window.api.getCreativeSession(id);
-    session = await normalizeSessionSelection(session);
-    const sessions = await window.api.listCreativeSessions();
-    set({ sessions });
-    applySession(session, set);
-  },
-
-  createSession: async () => {
-    let session = await window.api.createCreativeSession();
-    session = await normalizeSessionSelection(session);
-    const sessions = await window.api.listCreativeSessions();
-    set({ sessions });
-    applySession(session, set);
-  },
-
-  deleteSession: async (id: string) => {
-    const { activeId } = await window.api.deleteCreativeSession(id);
-    let session = await window.api.getCreativeSession(activeId);
-    session = await normalizeSessionSelection(session);
-    const sessions = await window.api.listCreativeSessions();
-    set({ sessions });
-    applySession(session, set);
-  },
-
-  setSelectedTagIds: (ids) => set({ selectedTagIds: ids }),
-
-  setScriptState: (patch) => set(patch),
-
-  persist: async () => {
+export const useCreativeStore = create<CreativeState>((set, get) => {
+  const runPersist = async () => {
     const {
       activeSessionId,
       selectedTagIds,
@@ -163,7 +161,7 @@ export const useCreativeStore = create<CreativeState>((set, get) => ({
       wizardCompleted,
     } = get();
     if (!activeSessionId) return;
-    const { enabledTagIds, customTags } = await loadEnabledPool();
+    const { enabledTagIds, customTags } = await loadEnabledPoolCached();
     const syncedIds = syncSelectedWithEnabledPool(
       selectedTagIds,
       enabledTagIds,
@@ -190,7 +188,95 @@ export const useCreativeStore = create<CreativeState>((set, get) => ({
           ? script.conceptName
           : undefined,
     });
-    const sessions = await window.api.listCreativeSessions();
-    set({ sessions, sessionName: saved.name });
-  },
-}));
+    set((state) => ({
+      sessions: patchSessionMeta(state.sessions, saved),
+      sessionName: saved.name,
+    }));
+  };
+
+  const flushPersist = async () => {
+    if (persistTimer != null) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+    persistChain = persistChain.then(runPersist).catch(() => {
+      /* 单次失败不阻断后续链 */
+    });
+    await persistChain;
+  };
+
+  return {
+    sessions: [],
+    activeSessionId: '',
+    sessionName: '',
+    selectedTagIds: [],
+    script: null,
+    markdownText: '',
+    batchSeed: 0,
+    editMode: 'form',
+    wizardStep: 0,
+    wizardCompleted: false,
+    ready: false,
+
+    bootstrap: async () => {
+      const [sessions, activeId] = await Promise.all([
+        window.api.listCreativeSessions(),
+        window.api.getActiveCreativeSessionId(),
+      ]);
+      const id = activeId || sessions[0]?.id;
+      if (!id) {
+        set({ sessions, ready: true });
+        return;
+      }
+      let session = await window.api.getCreativeSession(id);
+      session = await normalizeSessionSelection(session);
+      const list = await window.api.listCreativeSessions();
+      set({ sessions: list, ready: true });
+      applySession(session, set);
+    },
+
+    switchSession: async (id: string) => {
+      await get().flushPersist();
+      await window.api.setActiveCreativeSessionId(id);
+      let session = await window.api.getCreativeSession(id);
+      session = await normalizeSessionSelection(session);
+      const sessions = await window.api.listCreativeSessions();
+      set({ sessions });
+      applySession(session, set);
+    },
+
+    createSession: async () => {
+      await get().flushPersist();
+      let session = await window.api.createCreativeSession();
+      session = await normalizeSessionSelection(session);
+      const sessions = await window.api.listCreativeSessions();
+      set({ sessions });
+      applySession(session, set);
+    },
+
+    deleteSession: async (id: string) => {
+      await get().flushPersist();
+      const { activeId } = await window.api.deleteCreativeSession(id);
+      let session = await window.api.getCreativeSession(activeId);
+      session = await normalizeSessionSelection(session);
+      const sessions = await window.api.listCreativeSessions();
+      set({ sessions });
+      applySession(session, set);
+    },
+
+    setSelectedTagIds: (ids) => set({ selectedTagIds: ids }),
+
+    setScriptState: (patch) => set(patch),
+
+    schedulePersist: () => {
+      if (persistTimer != null) clearTimeout(persistTimer);
+      persistTimer = setTimeout(() => {
+        persistTimer = null;
+        void get().flushPersist();
+      }, PERSIST_DEBOUNCE_MS);
+    },
+
+    flushPersist,
+    persist: flushPersist,
+  };
+});

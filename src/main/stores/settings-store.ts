@@ -32,10 +32,30 @@ export class SettingsStore {
     return { ...this.data };
   }
 
-  save(next: AppSettings): AppSettings {
-    this.data = mergeAppSettings(next);
+  /** 标签池相关轻量切片（避免 IPC 克隆整份 settings） */
+  getTagPoolSlice(): {
+    enabledTagIds: string[];
+    customTags: AppSettings['customTags'];
+    removedTagIds: string[];
+    creativeExportTemplate: string;
+  } {
+    return {
+      enabledTagIds: this.data.enabledTagIds,
+      customTags: this.data.customTags,
+      removedTagIds: this.data.removedTagIds,
+      creativeExportTemplate: this.data.creativeExportTemplate,
+    };
+  }
+
+  save(next: AppSettings | Partial<AppSettings>): AppSettings {
+    this.data = mergeAppSettings({ ...this.data, ...next });
     this.persist();
     return this.get();
+  }
+
+  /** 局部合并写入（调用方只传脏字段） */
+  patch(partial: Partial<AppSettings>): AppSettings {
+    return this.save(partial);
   }
 
   private persist(): void {

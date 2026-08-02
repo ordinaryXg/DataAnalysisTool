@@ -1,22 +1,83 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Card, Typography, message } from 'antd';
 import { mergeAppSettings } from '../../shared/settings';
-import type { CustomTag } from '../../modules/tag-pool';
+import {
+  restorePresetEnabledState,
+  type CustomTag,
+  type TagPoolItem,
+} from '../../modules/tag-pool';
 import { TagPoolSettingsPanel } from '../components/TagPoolSettingsPanel';
 
 const { Title, Text } = Typography;
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
+type TagPoolState = {
+  enabledTagIds: string[];
+  customTags: CustomTag[];
+  removedTagIds: string[];
+};
+
+function poolKey(s: TagPoolState): string {
+  return JSON.stringify({
+    enabled: s.enabledTagIds,
+    custom: s.customTags,
+    removed: s.removedTagIds,
+  });
+}
+
+function applyDelete(prev: TagPoolState, tag: TagPoolItem): TagPoolState {
+  if (tag.builtin) {
+    return {
+      ...prev,
+      removedTagIds: prev.removedTagIds.includes(tag.id)
+        ? prev.removedTagIds
+        : [...prev.removedTagIds, tag.id],
+      enabledTagIds: prev.enabledTagIds.filter((id) => id !== tag.id),
+    };
+  }
+  return {
+    ...prev,
+    customTags: prev.customTags.filter((t) => t.id !== tag.id),
+    enabledTagIds: prev.enabledTagIds.filter((id) => id !== tag.id),
+  };
+}
+
 /** 主导航「标签池」：独立管理启用集与自定义标签（点选即存） */
 export const TagPoolPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
-  const [enabledTagIds, setEnabledTagIds] = useState<string[]>([]);
-  const [customTags, setCustomTags] = useState<CustomTag[]>([]);
+  const [pool, setPool] = useState<TagPoolState>({
+    enabledTagIds: [],
+    customTags: [],
+    removedTagIds: [],
+  });
   const hydratedRef = useRef(false);
   const lastPersistedKeyRef = useRef('');
   const saveSeqRef = useRef(0);
+  const poolRef = useRef(pool);
+  poolRef.current = pool;
+
+  const persistPool = async (snapshot: TagPoolState, seq: number) => {
+    const saved = await window.api.patchSettings({
+      enabledTagIds: snapshot.enabledTagIds,
+      customTags: snapshot.customTags,
+      removedTagIds: snapshot.removedTagIds,
+    });
+    if (seq !== saveSeqRef.current) return null;
+    // 若 removed 未落库，强制再写一次（防御旧数据/合并异常）
+    const missingRemoved = snapshot.removedTagIds.some(
+      (id) => !(saved.removedTagIds ?? []).includes(id),
+    );
+    if (missingRemoved) {
+      return window.api.patchSettings({
+        enabledTagIds: snapshot.enabledTagIds,
+        customTags: snapshot.customTags,
+        removedTagIds: snapshot.removedTagIds,
+      });
+    }
+    return saved;
+  };
 
   useEffect(() => {
     void (async () => {
@@ -24,11 +85,13 @@ export const TagPoolPage: React.FC = () => {
       try {
         const settings = await window.api.getSettings();
         const merged = mergeAppSettings(settings);
-        const enabled = merged.enabledTagIds ?? [];
-        const custom = merged.customTags ?? [];
-        lastPersistedKeyRef.current = JSON.stringify({ enabled, custom });
-        setEnabledTagIds(enabled);
-        setCustomTags(custom);
+        const next: TagPoolState = {
+          enabledTagIds: merged.enabledTagIds ?? [],
+          customTags: merged.customTags ?? [],
+          removedTagIds: merged.removedTagIds ?? [],
+        };
+        lastPersistedKeyRef.current = poolKey(next);
+        setPool(next);
         hydratedRef.current = true;
       } catch (err) {
         message.error(err instanceof Error ? err.message : '加载标签池失败');
@@ -40,33 +103,22 @@ export const TagPoolPage: React.FC = () => {
 
   useEffect(() => {
     if (!hydratedRef.current || loading) return;
-    const key = JSON.stringify({ enabled: enabledTagIds, custom: customTags });
+    const key = poolKey(pool);
     if (key === lastPersistedKeyRef.current) return;
 
     const seq = ++saveSeqRef.current;
+    const snapshot = pool;
     setSaveStatus('saving');
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          const current = await window.api.getSettings();
-          const saved = await window.api.saveSettings(
-            mergeAppSettings({
-              ...current,
-              enabledTagIds,
-              customTags,
-            }),
-          );
-          if (seq !== saveSeqRef.current) return;
-          const enabled = saved.enabledTagIds ?? [];
-          const custom = saved.customTags ?? [];
-          lastPersistedKeyRef.current = JSON.stringify({
-            enabled,
-            custom,
-          });
-          setEnabledTagIds(enabled);
-          setCustomTags(custom);
+          const saved = await persistPool(snapshot, seq);
+          if (!saved || seq !== saveSeqRef.current) return;
+          lastPersistedKeyRef.current = poolKey(snapshot);
           window.dispatchEvent(
-            new CustomEvent('app-settings-saved', { detail: saved }),
+            new CustomEvent('app-settings-saved', {
+              detail: { ...saved, ...snapshot },
+            }),
           );
           setSaveStatus('saved');
         } catch (err) {
@@ -78,7 +130,57 @@ export const TagPoolPage: React.FC = () => {
     }, 280);
 
     return () => window.clearTimeout(timer);
-  }, [enabledTagIds, customTags, loading]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- persistPool closes over latest helpers
+  }, [pool, loading]);
+
+  const setEnabledTagIds = (ids: string[]) => {
+    setPool((prev) => ({ ...prev, enabledTagIds: ids }));
+  };
+
+  const setCustomTags = (tags: CustomTag[]) => {
+    setPool((prev) => ({ ...prev, customTags: tags }));
+  };
+
+  const deleteTag = (tag: TagPoolItem) => {
+    const snapshot = applyDelete(poolRef.current, tag);
+    poolRef.current = snapshot;
+    setPool(snapshot);
+    // 立即落库，避免防抖保存竞态把删除冲掉
+    const seq = ++saveSeqRef.current;
+    lastPersistedKeyRef.current = poolKey(snapshot);
+    setSaveStatus('saving');
+    void (async () => {
+      try {
+        const saved = await persistPool(snapshot, seq);
+        if (!saved || seq !== saveSeqRef.current) return;
+        lastPersistedKeyRef.current = poolKey(snapshot);
+        window.dispatchEvent(
+          new CustomEvent('app-settings-saved', {
+            detail: { ...saved, ...snapshot },
+          }),
+        );
+        setSaveStatus('saved');
+        message.success(
+          tag.builtin ? `已移除「${tag.label}」` : `已删除「${tag.label}」`,
+        );
+      } catch (err) {
+        if (seq !== saveSeqRef.current) return;
+        setSaveStatus('error');
+        message.error(err instanceof Error ? err.message : '删除保存失败');
+      }
+    })();
+  };
+
+  const restorePreset = () => {
+    const snapshot: TagPoolState = {
+      ...poolRef.current,
+      removedTagIds: [],
+      enabledTagIds: restorePresetEnabledState(),
+    };
+    poolRef.current = snapshot;
+    setPool(snapshot);
+    message.info('已恢复预置启用集，并还原已移除的内置标签');
+  };
 
   const statusText =
     saveStatus === 'saving'
@@ -111,10 +213,13 @@ export const TagPoolPage: React.FC = () => {
       <Card size="small" className="cg-card" bordered={false} loading={loading}>
         {!loading && (
           <TagPoolSettingsPanel
-            enabledTagIds={enabledTagIds}
-            customTags={customTags}
+            enabledTagIds={pool.enabledTagIds}
+            customTags={pool.customTags}
+            removedTagIds={pool.removedTagIds}
             onEnabledChange={setEnabledTagIds}
             onCustomTagsChange={setCustomTags}
+            onDeleteTag={deleteTag}
+            onRestorePreset={restorePreset}
           />
         )}
       </Card>

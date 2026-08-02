@@ -38,4 +38,14 @@ describe('settings tag-pool fields', () => {
     );
     expect(m.enabledTagIds.some((id) => id.startsWith('creative.'))).toBe(false);
   });
+
+  it('merge keeps removedTagIds and drops them from enabled/catalog validity', () => {
+    const m = mergeAppSettings({
+      enabledTagIds: ['hook.g01_01', 'market.sea', 'audience.mass', 'core.casual'],
+      customTags: [],
+      removedTagIds: ['hook.g01_01'],
+    });
+    expect(m.removedTagIds).toContain('hook.g01_01');
+    expect(m.enabledTagIds).not.toContain('hook.g01_01');
+  });
 });

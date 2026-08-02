@@ -13,7 +13,7 @@ import {
   type AiStoryboardResult,
 } from '../modules/ai';
 import { assertImportFileAllowed } from '../shared/import-limits';
-import { mergeAppSettings, type AppSettings } from '../shared/settings';
+import type { AppSettings } from '../shared/settings';
 import type { DiagnosisResult, SnapshotRow, StrategyTemplate } from '../shared/types';
 import type {
   CreativeSession,
@@ -80,13 +80,29 @@ export function registerIpcHandlers(): void {
     return settingsStore.get();
   });
 
+  ipcMain.handle('get-tag-pool-settings', async () => {
+    return settingsStore.getTagPoolSlice();
+  });
+
   ipcMain.handle('save-settings', async (_event, next: AppSettings): Promise<AppSettings> => {
-    const saved = settingsStore.save(mergeAppSettings(next));
+    // store 内统一 merge，避免 IPC 与 store 双重 mergeAppSettings
+    const saved = settingsStore.save(next);
     if (saved.defaultTemplateId && store.get(saved.defaultTemplateId)) {
       store.setActiveId(saved.defaultTemplateId);
     }
     return saved;
   });
+
+  ipcMain.handle(
+    'patch-settings',
+    async (_event, patch: Partial<AppSettings>): Promise<AppSettings> => {
+      const saved = settingsStore.patch(patch ?? {});
+      if (saved.defaultTemplateId && store.get(saved.defaultTemplateId)) {
+        store.setActiveId(saved.defaultTemplateId);
+      }
+      return saved;
+    },
+  );
 
   ipcMain.handle('get-app-info', async () => {
     return {

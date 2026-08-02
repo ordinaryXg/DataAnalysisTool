@@ -49,3 +49,19 @@ export function normalizeEnabledTagIds(
   }
   return out;
 }
+
+/** 用户从标签池移除的内置标签 id（可经「恢复预置」清空） */
+export function normalizeRemovedTagIds(
+  raw: unknown,
+  validBuiltinIds: Set<string>,
+): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const id of raw) {
+    if (typeof id !== 'string' || !validBuiltinIds.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}

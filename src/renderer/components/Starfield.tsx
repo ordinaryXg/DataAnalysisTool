@@ -21,9 +21,16 @@ function makeStars(count: number): Star[] {
   return stars;
 }
 
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 /** 可见星空层：固定粒子，随皮肤变色 */
 export const Starfield: React.FC = () => {
-  const stars = useMemo(() => makeStars(96), []);
+  const reduced = useMemo(() => prefersReducedMotion(), []);
+  const stars = useMemo(() => makeStars(reduced ? 0 : 32), [reduced]);
+  if (stars.length === 0) return null;
   return (
     <div className="app-starfield" aria-hidden>
       {stars.map((s, i) => (

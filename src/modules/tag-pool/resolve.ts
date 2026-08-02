@@ -2,19 +2,26 @@ import { BUILTIN_TAGS, listBuiltinTags } from './builtin-catalog';
 import { getPresetEnabledTagIds } from './preset';
 import type { CustomTag, TagPoolItem } from './types';
 
-export function resolveTagCatalog(customTags: CustomTag[]): TagPoolItem[] {
+export function resolveTagCatalog(
+  customTags: CustomTag[],
+  removedTagIds: string[] = [],
+): TagPoolItem[] {
+  const removed = new Set(removedTagIds);
   const customItems: TagPoolItem[] = customTags.map((t) => ({
     ...t,
     builtin: false,
   }));
-  return [...listBuiltinTags(), ...customItems];
+  return [...listBuiltinTags().filter((t) => !removed.has(t.id)), ...customItems];
 }
 
 export function getEnabledTags(
   enabledTagIds: string[],
   customTags: CustomTag[],
+  removedTagIds: string[] = [],
 ): TagPoolItem[] {
-  const map = new Map(resolveTagCatalog(customTags).map((t) => [t.id, t]));
+  const map = new Map(
+    resolveTagCatalog(customTags, removedTagIds).map((t) => [t.id, t]),
+  );
   const out: TagPoolItem[] = [];
   for (const id of enabledTagIds) {
     const item = map.get(id);

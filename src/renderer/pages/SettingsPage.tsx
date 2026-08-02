@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
   Card,
@@ -21,7 +21,6 @@ import {
   FolderOpenOutlined,
   InfoCircleOutlined,
   RobotOutlined,
-  SaveOutlined,
   ToolOutlined,
   UndoOutlined,
 } from '@ant-design/icons';
@@ -38,12 +37,14 @@ import {
 } from '../../shared/ai';
 import {
   DEFAULT_APP_SETTINGS,
+  UI_FONT_SIZE_OPTIONS,
   mergeAppSettings,
   type AppSettings,
+  type UiFontSize,
 } from '../../shared/settings';
 import { UI_SKIN_OPTIONS, type UiSkinId } from '../../shared/skins';
 import { useAnalysisStore } from '../store/analysis-store';
-import { applyDocumentSkin } from '../theme/skins';
+import { applyDocumentFontSize, applyDocumentSkin } from '../theme/skins';
 
 const { Title, Text, Paragraph } = Typography;
 const { TextArea } = Input;
@@ -64,12 +65,18 @@ type SectionMeta = {
   desc: string;
 };
 
+type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
 const SECTION_META: Record<SettingsSectionId, SectionMeta> = {
-  skin: { id: 'skin', title: '皮肤', desc: '切换界面外观，即时预览后保存生效。' },
+  skin: {
+    id: 'skin',
+    title: '皮肤与字体',
+    desc: '切换界面外观与正文字号，即时预览并自动保存。',
+  },
   workbench: {
     id: 'workbench',
     title: '工作台默认',
-    desc: '影响导入分析前的默认策略与结果区展示习惯。',
+    desc: '影响导入分析前的默认策略与结果区展示习惯；修改后自动保存。',
   },
   creative: {
     id: 'creative',
@@ -79,17 +86,17 @@ const SECTION_META: Record<SettingsSectionId, SectionMeta> = {
   'export-template': {
     id: 'export-template',
     title: '导出模板',
-    desc: '编辑创意生成器导出的 Markdown 策划脚本结构（占位符自动填充）。',
+    desc: '编辑创意生成器导出的 Markdown 策划脚本结构；修改后自动保存。',
   },
   'ai-api': {
     id: 'ai-api',
     title: 'AI 接口',
-    desc: 'DeepSeek 密钥与模型；密钥仅保存在本机。',
+    desc: 'DeepSeek 密钥与模型；密钥仅保存在本机，修改后自动保存。',
   },
   'ai-roles': {
     id: 'ai-roles',
     title: '角色 Prompt',
-    desc: '编辑发行投放 / 创意策划的 system prompt。',
+    desc: '编辑发行投放 / 创意策划的 system prompt；修改后自动保存。',
   },
   storage: {
     id: 'storage',
@@ -108,9 +115,29 @@ function dispatchSkinChange(skin: UiSkinId) {
   window.dispatchEvent(new CustomEvent('app-skin-change', { detail: skin }));
 }
 
+function dispatchFontSizeChange(size: UiFontSize) {
+  applyDocumentFontSize(size);
+  window.dispatchEvent(new CustomEvent('app-font-size-change', { detail: size }));
+}
+
+function serializeSettingsForCompare(s: AppSettings, defaultExportTpl: string): string {
+  const exportTpl =
+    typeof s.creativeExportTemplate === 'string' &&
+    s.creativeExportTemplate.trim() === defaultExportTpl.trim()
+      ? ''
+      : (s.creativeExportTemplate ?? '');
+  return JSON.stringify({
+    ...s,
+    creativeExportTemplate: exportTpl,
+    // 标签池由独立页管理，不参与本页对比
+    enabledTagIds: undefined,
+    customTags: undefined,
+    removedTagIds: undefined,
+  });
+}
+
 /**
- * 设置页：左侧分类菜单 + 右侧单面板内容（表单字段始终挂载以便一次保存）。
- * 标签池已迁至侧栏独立页并实时保存；本页保存设置时透传当前库内 enabledTagIds / customTags。
+ * 设置页：左侧分类 + 右侧表单；修改即时自动保存（与标签池一致）。
  */
 export const SettingsPage: React.FC = () => {
   const defaults = getDefaultRolePrompts();
@@ -120,7 +147,7 @@ export const SettingsPage: React.FC = () => {
   const [form] = Form.useForm<AppSettings>();
   const uiSkin = Form.useWatch('uiSkin', form) as UiSkinId | undefined;
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [section, setSection] = useState<SettingsSectionId>('skin');
   const [appInfo, setAppInfo] = useState<{
     name: string;
@@ -128,9 +155,14 @@ export const SettingsPage: React.FC = () => {
     userDataPath: string;
   } | null>(null);
 
+  const hydratedRef = useRef(false);
+  const lastPersistedKeyRef = useRef('');
+  const saveSeqRef = useRef(0);
+  const persistTimerRef = useRef<number | null>(null);
+
   const menuItems: MenuProps['items'] = useMemo(
     () => [
-      { key: 'skin', icon: <BgColorsOutlined />, label: '皮肤' },
+      { key: 'skin', icon: <BgColorsOutlined />, label: '皮肤与字体' },
       { key: 'workbench', icon: <AppstoreOutlined />, label: '工作台默认' },
       { key: 'creative', icon: <ToolOutlined />, label: '创意生成器' },
       { key: 'export-template', icon: <ExportOutlined />, label: '导出模板' },
@@ -142,90 +174,120 @@ export const SettingsPage: React.FC = () => {
     [],
   );
 
+  const persistNow = useCallback(async () => {
+    if (!hydratedRef.current || loading) return;
+    const values = form.getFieldsValue(true) as AppSettings;
+    const key = serializeSettingsForCompare(values, defaultExportTpl);
+    if (key === lastPersistedKeyRef.current) return;
+
+    const seq = ++saveSeqRef.current;
+    setSaveStatus('saving');
+    try {
+      let exportTpl =
+        typeof values.creativeExportTemplate === 'string' ? values.creativeExportTemplate : '';
+      if (exportTpl.trim() === defaultExportTpl.trim()) {
+        exportTpl = '';
+      }
+      // 不传标签池字段：主进程 patch 会保留库内最新启用/自定义/移除集
+      const {
+        enabledTagIds: _ignoreEnabled,
+        customTags: _ignoreCustom,
+        removedTagIds: _ignoreRemoved,
+        ...rest
+      } = values;
+      const saved = await window.api.patchSettings({
+        ...rest,
+        creativeExportTemplate: exportTpl,
+      });
+      if (seq !== saveSeqRef.current) return;
+      applySettingsPrefs(saved);
+      dispatchSkinChange(saved.uiSkin);
+      dispatchFontSizeChange(saved.uiFontSize);
+      window.dispatchEvent(new CustomEvent('app-settings-saved', { detail: saved }));
+      lastPersistedKeyRef.current = serializeSettingsForCompare(
+        {
+          ...saved,
+          creativeExportTemplate: saved.creativeExportTemplate.trim() || defaultExportTpl,
+        },
+        defaultExportTpl,
+      );
+      setSaveStatus('saved');
+    } catch (err) {
+      if (seq !== saveSeqRef.current) return;
+      setSaveStatus('error');
+      message.error(err instanceof Error ? err.message : '保存失败');
+    }
+  }, [applySettingsPrefs, defaultExportTpl, form, loading]);
+
+  const schedulePersist = useCallback(
+    (delayMs = 320) => {
+      if (!hydratedRef.current || loading) return;
+      if (persistTimerRef.current != null) {
+        window.clearTimeout(persistTimerRef.current);
+      }
+      persistTimerRef.current = window.setTimeout(() => {
+        persistTimerRef.current = null;
+        void persistNow();
+      }, delayMs);
+    },
+    [loading, persistNow],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (persistTimerRef.current != null) {
+        window.clearTimeout(persistTimerRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     void (async () => {
       setLoading(true);
+      hydratedRef.current = false;
       try {
         const [settings, info] = await Promise.all([
           window.api.getSettings(),
           window.api.getAppInfo(),
         ]);
         const merged = mergeAppSettings(settings);
-        form.setFieldsValue({
+        const formValues = {
           ...merged,
-          // 空串表示内置默认：编辑区展示完整默认模板便于改
           creativeExportTemplate:
             merged.creativeExportTemplate.trim() || defaultExportTpl,
-        });
+        };
+        form.setFieldsValue(formValues);
+        lastPersistedKeyRef.current = serializeSettingsForCompare(
+          formValues,
+          defaultExportTpl,
+        );
         setAppInfo(info);
+        hydratedRef.current = true;
+        setSaveStatus('idle');
       } catch (err) {
         message.error(err instanceof Error ? err.message : '加载设置失败');
         form.setFieldsValue(DEFAULT_APP_SETTINGS);
+        hydratedRef.current = true;
       } finally {
         setLoading(false);
       }
     })();
-  }, [form]);
+  }, [defaultExportTpl, form]);
 
   const restoreRoleDefaults = (role: AiRoleId) => {
     const pair = defaults[role];
     form.setFieldValue(['aiRolePrompts', role, 'single'], pair.single);
     form.setFieldValue(['aiRolePrompts', role, 'portfolio'], pair.portfolio);
+    schedulePersist();
     message.info(
-      `已填入「${AI_ROLE_OPTIONS.find((o) => o.value === role)?.label ?? role}」内置默认，请保存设置生效`,
+      `已填入「${AI_ROLE_OPTIONS.find((o) => o.value === role)?.label ?? role}」内置默认`,
     );
   };
 
   const restoreExportTemplateDefault = () => {
     form.setFieldValue('creativeExportTemplate', defaultExportTpl);
-    message.info('已填入内置导出模板，请保存设置生效');
-  };
-
-  const onSave = async () => {
-    try {
-      await form.validateFields();
-      const values = form.getFieldsValue(true) as AppSettings;
-      setSaving(true);
-      let exportTpl = typeof values.creativeExportTemplate === 'string' ? values.creativeExportTemplate : '';
-      if (exportTpl.trim() === defaultExportTpl.trim()) {
-        exportTpl = '';
-      }
-      // 标签池在独立页实时保存；此处沿用库内最新启用集，避免表单旧值回写覆盖
-      const latest = await window.api.getSettings();
-      const saved = await window.api.saveSettings(
-        mergeAppSettings({
-          ...values,
-          creativeExportTemplate: exportTpl,
-          enabledTagIds: latest.enabledTagIds,
-          customTags: latest.customTags,
-        }),
-      );
-      applySettingsPrefs(saved);
-      dispatchSkinChange(saved.uiSkin);
-      window.dispatchEvent(new CustomEvent('app-settings-saved', { detail: saved }));
-      form.setFieldsValue({
-        ...saved,
-        creativeExportTemplate: saved.creativeExportTemplate.trim() || defaultExportTpl,
-      });
-      message.success('设置已保存');
-    } catch (err) {
-      if (err && typeof err === 'object' && 'errorFields' in err) {
-        const fields = (err as { errorFields?: { name: (string | number)[] }[] }).errorFields;
-        const first = fields?.[0]?.name?.[0];
-        if (first === 'aiApiKey' || first === 'aiBaseUrl' || first === 'aiModel' || first === 'aiReasoningEffort' || first === 'aiProvider' || first === 'aiDefaultRole') {
-          setSection('ai-api');
-        } else if (first === 'uiSkin') {
-          setSection('skin');
-        } else if (first === 'creativeExportTemplate') {
-          setSection('export-template');
-        }
-        message.warning('请完善必填项后再保存');
-        return;
-      }
-      message.error(err instanceof Error ? err.message : '保存失败');
-    } finally {
-      setSaving(false);
-    }
+    schedulePersist();
+    message.info('已恢复内置导出模板');
   };
 
   const openDataDir = async () => {
@@ -237,16 +299,22 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  const statusText =
+    saveStatus === 'saving'
+      ? '保存中…'
+      : saveStatus === 'saved'
+        ? '已自动保存'
+        : saveStatus === 'error'
+          ? '保存失败'
+          : '修改后自动保存';
+
   const meta = SECTION_META[section];
-  const panel = (id: SettingsSectionId, node: React.ReactNode) => (
-    <div
-      className="settings-panel"
-      style={{ display: section === id ? 'block' : 'none' }}
-      aria-hidden={section !== id}
-    >
-      {node}
-    </div>
-  );
+  const panel = (id: SettingsSectionId, node: React.ReactNode) =>
+    section === id ? (
+      <div className="settings-panel" key={id}>
+        {node}
+      </div>
+    ) : null;
 
   return (
     <div className="page-shell settings-page">
@@ -257,9 +325,12 @@ export const SettingsPage: React.FC = () => {
           </Title>
           <Text type="secondary">按分类管理外观、工作台、AI 与本地数据</Text>
         </div>
-        <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={() => void onSave()}>
-          保存设置
-        </Button>
+        <Text
+          type={saveStatus === 'error' ? 'danger' : 'secondary'}
+          style={{ fontSize: 13 }}
+        >
+          {loading ? '加载中…' : statusText}
+        </Text>
       </div>
 
       <div className="settings-layout">
@@ -285,12 +356,28 @@ export const SettingsPage: React.FC = () => {
             </Paragraph>
           </div>
 
-          <Form form={form} layout="vertical" disabled={loading} className="settings-form">
+          <Form
+            form={form}
+            layout="vertical"
+            disabled={loading}
+            className="settings-form"
+            preserve
+            onValuesChange={(changed) => {
+              const keys = Object.keys(changed);
+              const heavy = keys.some(
+                (k) =>
+                  k === 'creativeExportTemplate' ||
+                  k === 'aiRolePrompts' ||
+                  k === 'aiApiKey',
+              );
+              schedulePersist(heavy ? 800 : 320);
+            }}
+          >
             {panel(
               'skin',
               <Card size="small" className="cg-card" bordered={false}>
                 <Paragraph type="secondary" style={{ marginTop: 0 }}>
-                  切换后即时预览；点击右上角「保存设置」写入本地。
+                  切换后即时预览并自动保存。
                 </Paragraph>
                 <Form.Item name="uiSkin" rules={[{ required: true, message: '请选择皮肤' }]}>
                   <div className="skin-picker">
@@ -304,6 +391,7 @@ export const SettingsPage: React.FC = () => {
                           onClick={() => {
                             form.setFieldValue('uiSkin', opt.id);
                             dispatchSkinChange(opt.id);
+                            schedulePersist();
                           }}
                         >
                           <span className="skin-swatches" aria-hidden>
@@ -317,6 +405,19 @@ export const SettingsPage: React.FC = () => {
                       );
                     })}
                   </div>
+                </Form.Item>
+                <Form.Item
+                  name="uiFontSize"
+                  label="界面字体大小"
+                  rules={[{ required: true, message: '请选择字体大小' }]}
+                  style={{ maxWidth: 280, marginBottom: 0 }}
+                >
+                  <Select
+                    options={UI_FONT_SIZE_OPTIONS}
+                    onChange={(v: UiFontSize) => {
+                      dispatchFontSizeChange(v);
+                    }}
+                  />
                 </Form.Item>
               </Card>,
             )}
@@ -461,7 +562,7 @@ export const SettingsPage: React.FC = () => {
               'ai-roles',
               <Card size="small" className="cg-card" bordered={false}>
                 <Paragraph type="secondary" style={{ marginTop: 0 }}>
-                  留空则使用内置默认；「恢复默认」仅填入表单，需再点「保存设置」。
+                  留空则使用内置默认；「恢复默认」会写入表单并自动保存。
                 </Paragraph>
                 <Tabs
                   items={AI_ROLE_OPTIONS.map((opt) => {
@@ -561,7 +662,7 @@ export const SettingsPage: React.FC = () => {
                 <Divider style={{ margin: '12px 0' }} />
                 <Paragraph type="secondary" style={{ marginBottom: 0 }}>
                   设置分类：皮肤、工作台默认、创意生成器、导出模板、AI 接口、角色 Prompt、数据与存储、关于。
-                  标签池已独立为侧栏一级入口。
+                  标签池已独立为侧栏一级入口。修改后自动保存。
                 </Paragraph>
               </Card>,
             )}

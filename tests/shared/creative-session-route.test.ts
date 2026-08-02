@@ -16,6 +16,13 @@ describe('creative session route / wizard step', () => {
     ).toBe('/creative-gen');
   });
 
+  it('keeps completed route even when wizardStep is mid-wizard value', () => {
+    // 完成态只看 wizardCompleted；向导步残留不得把文档页打回向导
+    expect(
+      creativeSessionRoute({ hasScript: true, wizardCompleted: true }),
+    ).toBe('/creative-gen/result');
+  });
+
   it('routes no-script to wizard', () => {
     expect(
       creativeSessionRoute({ hasScript: false, wizardCompleted: false }),

@@ -218,11 +218,17 @@ export function syncSelectedWithEnabledPool(
 /**
  * 非空启用集时：确保每个维度至少启用一个通用标签。
  * 空数组表示用户主动全关，不补。
+ * @param removedTagIds 已从池中移除的内置标签，补默认时跳过
  */
-export function ensureEnabledCoversDimensions(enabledTagIds: string[]): string[] {
+export function ensureEnabledCoversDimensions(
+  enabledTagIds: string[],
+  removedTagIds: string[] = [],
+): string[] {
   if (enabledTagIds.length === 0) return enabledTagIds;
+  const removed = new Set(removedTagIds);
   const scrubbed = enabledTagIds.filter(
     (id) =>
+      !removed.has(id) &&
       !id.startsWith('gesture.') &&
       !id.startsWith('platform.') &&
       !id.startsWith('intensity.') &&
@@ -231,7 +237,7 @@ export function ensureEnabledCoversDimensions(enabledTagIds: string[]): string[]
       !id.startsWith('emerging.'),
   );
   const enabled = new Set(scrubbed);
-  const builtin = listBuiltinTags();
+  const builtin = listBuiltinTags().filter((t) => !removed.has(t.id));
   const covered = new Set(
     builtin.filter((t) => enabled.has(t.id)).map((t) => t.dimension),
   );
@@ -240,9 +246,13 @@ export function ensureEnabledCoversDimensions(enabledTagIds: string[]): string[]
     if (covered.has(dim)) continue;
     if (!builtin.some((t) => t.dimension === dim)) continue;
     const def = DIMENSION_DEFAULT_TAG_IDS[dim];
-    if (!enabled.has(def) && builtin.some((t) => t.id === def)) {
-      next.push(def);
-      enabled.add(def);
+    const candidates = builtin.filter((t) => t.dimension === dim);
+    const pick =
+      (def && !removed.has(def) && candidates.find((t) => t.id === def)) ||
+      candidates[0];
+    if (pick && !enabled.has(pick.id)) {
+      next.push(pick.id);
+      enabled.add(pick.id);
     }
   }
   return next;
